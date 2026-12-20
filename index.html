@@ -78,8 +78,9 @@ a.boss:hover .nm{color:var(--accent)}
   <h1><a href="./" id="home" title="Start over"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
   <!-- the team picker is gone from the page (Taylor 2026-12-20); the team still comes from ?team= (default AC Mythic) -->
   <select id="team" hidden><option value="" disabled selected hidden>choose a team</option></select>
-  <!-- end of season availability poll (opened 2026-12-20, Taylor: "make the home page button clickable") -->
-  <a class="pollbtn" href="poll">end of season availability poll</a>
+  <!-- end of season availability poll (turned off again 2026-12-20, Taylor: "turn off the poll button on home page";
+       to open it, swap the span for: <a class="pollbtn" href="poll">end of season availability poll</a>) -->
+  <span class="pollbtn off" aria-disabled="true" title="Not open yet">end of season availability poll</span>
   <h2 class="step sm" id="diffHead">select difficulty</h2>
   <div class="seg diffpick locked" id="diffSeg" role="group" aria-labelledby="diffHead">
     <button type="button" data-d="14" disabled>normal<span></span></button><button type="button" data-d="15" disabled>heroic<span></span></button><button type="button" data-d="16" disabled>mythic<span></span></button>
