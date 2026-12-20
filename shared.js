@@ -481,6 +481,32 @@ function groupEditor(el, o){
 // in admin mode (the title row's Admin key saved) it's still shown, marked, and its ⚑ button beside a pull dropdown unflags it. ----
 const FLAGS = {map: {}, raw: null};
 const flagKey = (D, p) => `${D.log}#${p.n}`;
+// ---- how far a wipe got (home page "best", pull labels; Taylor 2026-12-20: "fix the coiled altar reporting comprehensively.
+// should be zul'jans lowest health, post his p3 burn phase"). The uploader's best_hp / pull_progress match this.
+// The Coiled Altar: P1 Zul'jan alone (down to 0 at ~2:00), P2 Malacrass, P3 from Soulbinding (~5:05): both come back
+// (Zul'jan ~40%, Malacrass ~74%) and P3 is judged on Zul'jan's health. A wipe in a later phase always beats an earlier one.
+// Both at 100% at the end of a P3 pull = the bosses reset after the wipe (health unknown).
+const PROGRESS = {
+  '3429': p => {
+    const hp = p.hp && typeof p.hp === 'object' ? p.hp : {}, z = hp["Zul'jan"], m = hp.Malacrass;
+    if (p.casts && p.casts.Soulbinding && p.casts.Soulbinding.length) return {phase: 3, boss: "Zul'jan", hp: z >= .999 && m >= .999 ? null : z ?? null};
+    if (m != null) return {phase: 2, boss: 'Malacrass', hp: m};
+    return z != null ? {phase: 1, boss: "Zul'jan", hp: z} : {hp: null};   // no health logged at all (an empty pull): skipped
+  },
+};
+// {phase, boss, hp} for a boss with phases, else {hp} (lowest boss health; two bosses at once: the higher of the two)
+function pullProgress(p){
+  const f = PROGRESS[String(p.enc)]; if (f) return f(p);
+  const hp = p.hp && typeof p.hp === 'object' ? (Object.keys(p.hp).length ? Math.max(...Object.values(p.hp)) : null) : p.hp;
+  return {hp: typeof hp === 'number' ? hp : null};
+}
+// true if a (phase, hp) is further than b: later phase first, then lower health (unknown health = start of that phase)
+function further(a, b){
+  if (!b) return true;
+  const pa = a.phase || 0, pb = b.phase || 0;
+  return pa !== pb ? pa > pb : (a.hp ?? 1.001) < (b.hp ?? 1.001);   // unknown health ranks just behind 100%
+}
+const progressText = g => g ? (g.phase ? `P${g.phase}${g.hp != null ? ' · ' + (g.hp * 100).toFixed(1) + '%' : ''}` : g.hp != null ? (g.hp * 100).toFixed(1) + '%' : '') : '';
 const adminKey = () => { try { return localStorage.getItem(EDITOR_KEY) || ''; } catch (e) { return ''; } };
 const isEditor = () => !!adminKey();   // admin mode: an admin (editor) key saved in this browser, from the title row's field
 const isFlagged = fk => !!FLAGS.map[fk];

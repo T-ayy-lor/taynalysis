@@ -286,3 +286,52 @@ body:not(.phone) .phone-ui{display:none}
 .plist{margin-top:4px}
 .plist .prow{padding:0 4px;margin:0 -4px}
 .plist .prow:nth-child(odd){background:rgba(255,255,255,.025)}
+
+/* ---------- survey sections as modules (Taylor 2026-12-20: "these aren't modules!"): same panel as the boss pages' cards ---------- */
+.col .sec{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px}
+.col .sec .pick,.col .sec .ts select{background:var(--bg)}
+.col .sec .panel{background:var(--bg)}
+.col .sec .chip{background:var(--panel)}
+.col .sec .pw{margin:10px 22px 0}
+.col .sec .pa.l{left:-29.5px}.col .sec .pa.r{right:-29.5px}
+.phone .col .sec{margin:0 12px}
+/* phones: the card's padding leaves less room, so the time boxes share what's left (no clipping at 360-375 px) */
+.phone .col .sec{padding:12px}
+.phone .col .sec .pw{margin:10px 18px 0}
+.phone .col .sec .pa.l{left:-24px}.phone .col .sec .pa.r{right:-24px}
+.phone .col .sec .panel{padding:10px}
+.phone .day{gap:4px}
+.phone .day b{flex:none;font-size:.98rem;margin-right:auto}
+.phone .ts{flex:1 1 0;min-width:0;max-width:88px}
+.phone .ts select{padding-left:6px;padding-right:16px;font-size:.85rem}
+.phone .ts::after{right:7px}
+.phone .range{gap:6px}.phone .chip{padding:0 8px}
+.track>.panel{min-width:0}
+/* the survey column ends level with the month: its last card (yet to vote) takes up any leftover height */
+@media (min-width:1101px){.top{align-items:stretch}#deskSurvey{display:flex}#deskSurvey .col{flex:1}#deskSurvey .col .sec:last-child{flex:1}}
+/* scheduled raid blocks (not cancelled ones): paladin pink outline with a very faint glow (Taylor 2026-12-20), every calendar + keys */
+.mraid,.raid:not(.cx),.pm .raid2,.pbar .rb2:not(.cx),.rd:not(.cx){border-color:#F48CBA;box-shadow:0 0 4px 0 rgba(244,140,186,.22)}
+/* the month grows to the survey column's height when the column is the taller one (e.g. 23 names still to vote), so both end level */
+@media (min-width:1101px){
+  .month{display:flex;flex-direction:column}
+  .mgrid{flex:1;grid-template-rows:auto repeat(7,minmax(0,1fr))}
+  .mbar{height:auto;min-height:100px}
+  .maxis{top:7px;bottom:7px;height:auto}
+}
+@media (min-width:1101px) and (max-width:1500px){.mbar{min-height:90px}}
+/* Firefox: with 2+ availability panels the column grew to fit them side by side (flex / grid items default to their content's
+   min width) and the month drew over it (2026-12-20). Every box from the column down to the panel track may shrink. */
+#deskSurvey,#deskSurvey .col,.col .sec,.slide,.pw{min-width:0}
+.track>.panel{flex:0 0 100%}
+/* the month's day names shrink with the calendar so "Wednesday" always fits its column (cut off at 1200 px in Firefox) */
+.mgrid .hd{font-size:clamp(15px,1.45vw,21px);white-space:nowrap;overflow:hidden}
+/* phone "Who's free": everyone who isn't free that day, as name chips under the free list */
+.psub{font:700 12px var(--f-display);color:#8a8a90;margin:9px 0 3px;text-transform:none}
+.psub span{font-weight:600;color:#6e6e74}
+.pchips{display:flex;flex-wrap:wrap;gap:2px 10px;font:600 13px var(--f-display);opacity:.7}
+.pchips span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+/* desktop week change: the old week's copy slides out over the new one (poll.js showWeek); sideways overflow is clipped */
+#weekly{position:relative;overflow-x:clip}
+#weekly .wghost{position:absolute;inset:0 0 auto 0;pointer-events:none}
+/* the weekly calendar's 20+ outline takes the mouse so its tooltip shows (its wrapper stays click-through) */
+.hlline{pointer-events:auto;cursor:default}

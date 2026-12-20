@@ -229,7 +229,10 @@ async function checkSite(){
 }
 
 const byRoster = (a, b) => rosterIdx(a) - rosterIdx(b) || a.localeCompare(b);
-const hpText = p => Object.entries(p.hp || {}).map(([b, v]) => `${b} ${pct(v)}`).join(' · ');
+// boss health on a wipe; a boss with phases (shared.js PROGRESS) names the phase and the boss it's judged on
+const hpText = p => { const g = PROGRESS[String(p.enc)] ? pullProgress(p) : null;
+  if (g) return `P${g.phase}` + (g.hp != null ? ` · ${g.boss} ${(g.hp * 100).toFixed(1)}%` : '');
+  return Object.entries(p.hp || {}).map(([b, v]) => `${b} ${pct(v)}`).join(' · '); };
 const pullLabel = (p, all) => pullLabel0(p, all) + flagTag(p.fk);
 const pullLabel0 = (p, all) => `${all ? dayDate(p.night) + ' · ' : ''}Pull ${p.seq} · ${pullTime(p.date, p.clock, p.tz)} · ${mss(p.dur)} · ${p.live ? 'in progress' : p.kill ? 'kill' : 'wipe'}` +
   (p.kill || !hpText(p) ? '' : ' · ' + hpText(p));

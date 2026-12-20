@@ -68,8 +68,11 @@ const CANCELLED = ['2026-12-23', '2026-12-24', '2026-12-31'];
 const cancelled = iso => CANCELLED.includes(iso) || (iso === '2026-12-30' && noCount(0) >= 4);
 const isRaid = iso => [3, 4].includes(dow(iso));
 // a raider's [from, to] on a date: the panel whose dates cover it (panel n runs from the day after panel n-1's end)
+// a raider who answered "no" to a third night has no availability (Taylor 2026-12-20): their saved times stay in their record
+// (back if they switch to "yes") but count nowhere: calendars, 20+ outlines, "Who's free", their own stripes
+const noThird = rec => !!rec && rec.q[1] === 'no';
 function timesOn(rec, iso){
-  if (!rec) return null;
+  if (!rec || noThird(rec)) return null;
   const k = WKEY[dow(iso)], w = rec.w.find(x => iso <= x.end);
   return w && w.d[k] || null;
 }
@@ -84,6 +87,9 @@ function runs20(c){
   while (i < N){ if (c[i] >= 20){ let j = i; while (j < N && c[j] >= 20) j++; if (j - i >= 2) out.push([i, j]); i = j; } else i++; }
   return out;
 }
+// hover text on a 20+ outline (Taylor 2026-12-20: "a tooltip should show the hours in which there's shared availability")
+function hlTip(c, a, b){ const n = c.slice(a, b), lo = Math.min(...n), hi = Math.max(...n);
+  return ` title="Shared availability: ${slotTime(a)}–${slotTime(b)} (${lo === hi ? lo : `${lo}–${hi}`} raiders free)"`; }
 const shade = n => { const a = [0x26, 0x52, 0x36], b = [0x3d, 0xff, 0x7a], t = (Math.min(n, 20) - 1) / 19; return 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)) + ')'; };
 function remaining(){
   const now = DEMO ? {date: DEMO.today, min: 0} : eastern();
@@ -201,12 +207,15 @@ function renderYTV(){
   $('ytv').innerHTML = `<p class="step">yet to vote <span class="ytc">· ${left.length}</span></p>` +
     (left.length ? left.map(([n, c]) => `<span style="color:${COL[c]}">${esc(n)}</span>`).join('') : '<span class="all">Everyone has voted</span>');
 }
-// availability panels: panel 0 starts "Current"; each later one starts the day after the one before it ends
+// availability panels: panel 0 starts Dec 29th; each later one starts the day after the one before it ends.
+// Panels are whole weeks (Taylor 2026-12-20: "the date range selections should be restricted to weeks"): every end date is a
+// week's last day, a Monday (Jan 4th ... Feb 15th), so each panel starts on a Tuesday and Dec 29th is never an end.
 function renderPanels(){
   const rec = draft || (me ? recOf(me) : blankRec());
   panelAt = Math.min(panelAt, rec.w.length - 1);
-  const lock = !me;
-  const opts = (from, to, val) => { let h = ''; for (let iso = from; iso <= to; iso = addDays(iso, 1)) h += `<option value="${iso}"${iso === val ? ' selected' : ''}>${chipDate(iso)}</option>`; return h; };
+  const off = !!me && noThird(rec), lock = !me || off;
+  const weekEnd = iso => Math.round((D(iso) - D(FIRST)) / 864e5) % 7 === 6;
+  const opts = (from, to, val) => { let h = ''; for (let iso = from; iso <= to; iso = addDays(iso, 1)) if (weekEnd(iso) || iso === val) h += `<option value="${iso}"${iso === val ? ' selected' : ''}>${chipDate(iso)}</option>`; return h; };
   const tsel = (pi, k, side, v, other) => {
     let h = `<option value="">--:-- --</option>`;
     for (let s = side ? 1 : 0; s <= (side ? N : N - 1); s++){
@@ -217,14 +226,14 @@ function renderPanels(){
     return `<span class="ts"><select data-p="${pi}" data-k="${k}" data-side="${side}" class="${v != null ? 'set' : ''}${need ? ' need' : ''}"${lock ? ' disabled' : ''} aria-label="${DAYNAME[k]} ${side ? 'end' : 'start'} time">${h}</select></span>`;
   };
   $('track').innerHTML = rec.w.map((w, pi) => {
-    const start = pi ? addDays(rec.w[pi - 1].end, 1) : null;
-    const lo = start || (today() > FIRST ? today() : FIRST);
+    const start = pi ? addDays(rec.w[pi - 1].end, 1) : FIRST;
+    const lo = [addDays(start, 1), today()].sort().pop();
     const half = PDAYS.filter(k => w.d[k] && (w.d[k][0] == null) !== (w.d[k][1] == null));
-    return `<div class="panel${lock ? ' locked' : ''}">
-      <div class="range"><span class="chip">${start ? chipDate(start) : 'Current'}</span><span class="dash">–</span><select class="chip" data-end="${pi}"${lock ? ' disabled' : ''} aria-label="Last day these times are for">${opts(lo > w.end ? w.end : lo, LAST, w.end)}</select></div>
+    return `<div class="panel${lock ? ' locked' : ''}${off ? ' nothird' : ''}">
+      <div class="range"><span class="chip">${chipDate(start)}</span><span class="dash">–</span><select class="chip" data-end="${pi}"${lock ? ' disabled' : ''} aria-label="Last day these times are for">${opts(lo > w.end ? w.end : lo, LAST, w.end)}</select></div>
       ${PDAYS.map(k => { const t = w.d[k] || [null, null], full = t[0] != null && t[1] != null;
         return `<div class="day"><b>${full ? '<span class="ok">✓</span>' : ''}${DAYNAME[k]}</b>${tsel(pi, k, 0, t[0], t[1])}<span class="dash">–</span>${tsel(pi, k, 1, t[1], t[0])}</div>`; }).join('')}
-      <div class="hint">${lock ? 'Pick your name in "who are you?" first.' : half.length ? `Pick ${half.map(k => DAYNAME[k]).join(' and ')}'s other time to save it.` : ''}</div>
+      <div class="hint">${off ? 'You answered "no" to a third night, so there\'s nothing to enter. Switch it to "yes" to add your times.' : lock ? 'Pick your name in "who are you?" first.' : half.length ? `Pick ${half.map(k => DAYNAME[k]).join(' and ')}'s other time to save it.` : ''}</div>
     </div>`;
   }).join('');
   $('track').style.transform = `translateX(${-panelAt * 100}%)`;
@@ -233,12 +242,13 @@ function renderPanels(){
 }
 function startEdit(){ if (!draft) draft = recOf(me); }
 function setEnd(pi, end){
+  if (!end) return;                                                     // never a blank end date
   startEdit();
   const w = draft.w;
   w[pi].end = end;
   if (end === LAST) w.length = pi + 1;                                    // runs to the end again: later panels go
   else {
-    for (let j = pi + 1; j < w.length;) if (w[j].end <= w[j - 1].end) w.splice(j, 1); else j++;
+    for (let j = pi + 1; j < w.length;) if (w[j].end <= addDays(w[j - 1].end, 1)) w.splice(j, 1); else j++;   // must end after it starts
     if (w[w.length - 1].end !== LAST) w.push({end: LAST, d: {}});        // a new panel from the next day to Feb 15th
   }
   commit(); renderPanels();
@@ -266,7 +276,7 @@ function bindSurvey(root){
     if (b.classList.contains('badge')) return pickName(b.dataset.n);
     if (b.closest('.seg[data-q]')){
       if (!me) return needName();
-      startEdit(); draft.q[+b.closest('.seg').dataset.q] = b.dataset.a; commit(); return;
+      startEdit(); draft.q[+b.closest('.seg').dataset.q] = b.dataset.a; commit(); renderPanels(); return;   // a third-night "no" locks the times
     }
     if (b.id === 'pl' && panelAt > 0){ panelAt--; renderPanels(); }
     if (b.id === 'pr' && b.classList.contains('lit')){ panelAt++; renderPanels(); }
@@ -301,14 +311,14 @@ function monthHTML(){
       const c = off ? null : counts(iso), R = c ? runs20(c) : [], edge = new Set(R.flat());
       for (let t = 2; t < N; t += 2) if (!edge.has(t)) fill += `<div class="tk" style="top:${t / N * 100}%"></div>`;
       if (c){ c.forEach((n, k) => { if (n) fill += `<div class="seg2" style="top:${k / N * 100}%;height:${100 / N}%;background:${shade(n)}"></div>`; });
-        R.forEach(([a, b]) => fill += `<div class="hlo" style="top:calc(${a / N * 100}% - 2px);height:calc(${(b - a) / N * 100}% + 4px)"></div>`); }
+        R.forEach(([a, b]) => fill += `<div class="hlo"${hlTip(c, a, b)} style="top:calc(${a / N * 100}% - 2px);height:calc(${(b - a) / N * 100}% + 4px)"></div>`); }
       if (off && !cx) fill += `<div class="mraid" style="top:${RAID[0] / N * 100}%;height:${(RAID[1] - RAID[0]) / N * 100}%"></div>`;
       if (cx) fill += XSVG;
       const mt = myTimes(iso); if (mt) fill += `<div class="mine" style="top:${mt[0] / N * 100}%;height:${(mt[1] - mt[0]) / N * 100}%"></div>`;
       h += `<div class="mday${off ? ' off' : ''}${iso < td ? ' past' : ''}" data-date="${iso}" title="${cx ? 'Cancelled raid' : 'Show this day in the weekly calendar'}"><div class="num">${lbl}</div><div class="mbar">${fill}</div></div>`;
     }
   }
-  h += `</div><div class="mkey"><div class="lab">Raiders available</div><div class="steps">${steps()}</div><div class="out"><span class="sh"></span>1+ hours with 20+ raiders available</div>${me ? `<div class="out"><span class="mk"></span>Your availability</div>` : ''}<div class="out"><svg class="kx" viewBox="0 0 17 17" stroke="#ff6b5e" stroke-width="2.6" stroke-linecap="round"><path d="M3 3l11 11M14 3 3 14"/></svg>Cancelled raid</div><div class="tz">Times in your time zone: <b>${esc(TZ)}</b></div></div>`;
+  h += `</div><div class="mkey"><div class="lab">Raiders available</div><div class="steps">${steps()}</div><div class="out"><span class="sh"></span>1+ hours with 20+ raiders available</div><div class="out"><span class="rd"></span>Scheduled raid, ${raidText()}</div>${me ? `<div class="out"><span class="mk"></span>Your availability</div>` : ''}<div class="out"><svg class="kx" viewBox="0 0 17 17" stroke="#ff6b5e" stroke-width="2.6" stroke-linecap="round"><path d="M3 3l11 11M14 3 3 14"/></svg>Cancelled raid</div><div class="tz">Times in your time zone: <b>${esc(TZ)}</b></div></div>`;
   return h;
 }
 function weekHTML(){
@@ -334,7 +344,7 @@ function weekHTML(){
         const t = timesOn(votes[n], iso);
         if (t) c += `<div class="av${isMe ? ' me' : ''}" style="grid-row:${row};grid-column:${t[0] + 2}/${t[1] + 2}" title="${esc(n)}: ${slotTime(t[0])}–${slotTime(t[1])}"></div>`;
       });
-      if (runs.length) c += `<div class="hlwrap">${runs.map(([a, b]) => `<div class="hlline" style="left:calc(${a / N * 100}% - 2px);width:calc(${(b - a) / N * 100}% + 4px)"></div>`).join('')}</div>`;
+      if (runs.length) c += `<div class="hlwrap">${runs.map(([a, b]) => `<div class="hlline"${hlTip(counts(iso), a, b)} style="left:calc(${a / N * 100}% - 2px);width:calc(${(b - a) / N * 100}% + 4px)"></div>`).join('')}</div>`;
     }
     const d = D(iso);
     h += `<div class="wday${off ? ' off' : ''}${iso < td ? ' past' : ''}" id="d-${iso}"><div class="dn">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()]}<small>${shortDate(iso)}</small></div>${c}</div>`;
@@ -356,14 +366,14 @@ function phoneMonthHTML(){
       for (let t = 2; t < N; t += 2) f += `<div class="tk" style="top:${t / N * 100}%"></div>`;
       let hl = '';
       if (!off){ const c = counts(iso); c.forEach((n, k) => { if (n) f += `<div class="seg2" style="top:${k / N * 100}%;height:${100 / N + .3}%;background:${shade(n)}"></div>`; });
-        hl = runs20(c).map(([a, b]) => `<div class="hlo" style="top:calc(${a / N * 100}% - 2px);height:calc(${(b - a) / N * 100}% + 4px)"></div>`).join(''); }
+        hl = runs20(c).map(([a, b]) => `<div class="hlo"${hlTip(c, a, b)} style="top:calc(${a / N * 100}% - 2px);height:calc(${(b - a) / N * 100}% + 4px)"></div>`).join(''); }
       const mt = myTimes(iso), mine = mt ? `<div class="mine" style="top:${mt[0] / N * 100}%;height:${(mt[1] - mt[0]) / N * 100}%"></div>` : '';
       g += `<div class="c${off ? ' off' : ''}${iso < td ? ' past' : ''}"><div class="n">${dd === 1 ? `${dd}<b>${MON[d.getUTCMonth()].toUpperCase()}</b>` : dd}</div><div class="bar"><div class="in">${f}</div>${hl}${mine}${cx ? XSVG : ''}</div></div>`;
     }
   }
   return `<div class="hd2"><h2>Month</h2><p>${shortDate(FIRST)} – ${shortDate(LAST)}</p></div><div class="ptz">Times in your time zone: <b>${esc(TZ)}</b></div>${g}</div>
     <p class="pnote">Each bar runs ${slotTime(0)} (top) to ${slotTime(N)} (bottom)</p>
-    <div class="pkey"><div class="steps">${steps().replace(/>(\d+)</g, (m, n) => +n === 1 || +n % 5 === 0 ? m : '><')}</div><div class="out"><span class="sh"></span>1+ hours, 20+ free</div>${me ? `<div class="out"><span class="mek" style="width:4px;height:13px"></span>You</div>` : ''}<div class="out"><svg width="14" height="14" viewBox="0 0 14 14" stroke="#ff6b5e" stroke-width="2.4" stroke-linecap="round"><path d="M2 2l10 10M12 2 2 12"/></svg>Cancelled</div></div>`;
+    <div class="pkey"><div class="steps">${steps().replace(/>(\d+)</g, (m, n) => +n === 1 || +n % 5 === 0 ? m : '><')}</div><div class="out"><span class="sh"></span>1+ hours, 20+ free</div><div class="out"><span class="rd"></span>Scheduled raid</div>${me ? `<div class="out"><span class="mek" style="width:4px;height:13px"></span>You</div>` : ''}<div class="out"><svg width="14" height="14" viewBox="0 0 14 14" stroke="#ff6b5e" stroke-width="2.4" stroke-linecap="round"><path d="M2 2l10 10M12 2 2 12"/></svg>Cancelled</div></div>`;
 }
 function phoneWeekHTML(w){
   const td = today(), days = DATES.slice(w * 7, w * 7 + 7);
@@ -385,14 +395,16 @@ function phoneWeekHTML(w){
     else sum = `<span class="sum">No times yet</span>`;
     let bar = ''; c.forEach((n, s) => { if (n) bar += `<div class="cl" style="left:${s / N * 100}%;width:${100 / N + .05}%;background:${shade(n)}"></div>`; });
     for (let s = 2; s < N; s += 2) bar += `<div class="tk2" style="left:${s / N * 100}%"></div>`;
-    const hl = R.map(([a, b]) => `<div class="hl" style="left:calc(${a / N * 100}% - 2px);width:calc(${(b - a) / N * 100}% + 4px)"></div>`).join('');
+    const hl = R.map(([a, b]) => `<div class="hl"${hlTip(c, a, b)} style="left:calc(${a / N * 100}% - 2px);width:calc(${(b - a) / N * 100}% + 4px)"></div>`).join('');
     let extra = me ? row(me, iso, ' me') : '';
-    const others = ROSTER.map(r => r[0]).filter(n => n !== me && timesOn(votes[n], iso));
-    if (others.length){
-      const open = openDays.has(iso);
-      extra += `<button type="button" class="tog" data-day="${iso}" aria-expanded="${open}">${open ? '▾' : '▸'} <b>Who's free</b> (${others.length})</button>`;
-      if (open) extra += `<div class="plist">${others.map(n => row(n, iso)).join('')}</div>`;
-    }
+    // "Who's free (N)": N counts everyone free that day, you included (it matched "20+ free" only without you; Taylor
+    // 2026-12-20). Opened, it lists the others who are free, then everyone else: not free that day, then not voted yet.
+    const names = ROSTER.map(r => r[0]), free = names.filter(n => timesOn(votes[n], iso));
+    const others = free.filter(n => n !== me), notFree = names.filter(n => n !== me && !free.includes(n) && voted(n)), notVoted = names.filter(n => n !== me && !voted(n));
+    const chips = (title, list) => list.length ? `<div class="psub">${title} <span>(${list.length})</span></div><div class="pchips">${list.map(n => `<span style="color:${COL[RINFO[n][1]]}"><i class="pri ${RINFO[n][2]}"></i>${esc(n)}</span>`).join('')}</div>` : '';
+    const open = openDays.has(iso);
+    extra += `<button type="button" class="tog" data-day="${iso}" aria-expanded="${open}">${open ? '▾' : '▸'} <b>Who's free</b> (${free.length})</button>`;
+    if (open) extra += `<div class="plist">${others.map(n => row(n, iso)).join('')}${chips('Not free', notFree)}${chips("Hasn't voted", notVoted)}</div>`;
     h += `<div class="pd${past}"><div class="pdh"><b>${name}</b><small>${shortDate(iso)}</small>${sum}</div><div class="g2"><div></div><div class="axis">${ax}</div><div class="lab2">All raiders</div><div class="pbar"><div class="in">${bar}</div>${hl}</div></div>${extra}</div>`;
   }
   return `<div class="hd2"><h2>Week ${w + 1}</h2><p>${shortDate(days[0])} – ${shortDate(days[6])}</p></div><div class="ptz">Times in your time zone: <b>${esc(TZ)}</b></div>${h}
@@ -434,14 +446,32 @@ function renderAll(form){
   }
 }
 
+// desktop: changing weeks pans the weekly calendar (Taylor 2026-12-20: "add in some animations for panning between the
+// different weeks"): the old week slides out one way while the new one slides in from the other (later weeks from the right).
+// A copy of the old week (ids and buttons stripped) slides out on top; reduced-motion settings get no animation.
+function showWeek(next){
+  const el = $('weekly'), from = week;
+  week = next;
+  if (next === from || matchMedia('(prefers-reduced-motion: reduce)').matches || !el.animate){ el.innerHTML = weekHTML(); return; }
+  el.querySelectorAll('.wghost').forEach(g => g.remove());
+  const ghost = document.createElement('div');
+  ghost.className = 'wghost'; ghost.setAttribute('aria-hidden', 'true');
+  ghost.innerHTML = el.innerHTML;
+  ghost.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  el.innerHTML = weekHTML();
+  const fresh = [...el.children];
+  el.appendChild(ghost);
+  const dir = next > from ? 1 : -1, opt = {duration: 420, easing: 'cubic-bezier(.22,.7,.2,1)'};
+  ghost.animate([{transform: 'translateX(0)', opacity: 1}, {transform: `translateX(${-dir * 40}%)`, opacity: 0}], opt).finished.then(() => ghost.remove(), () => ghost.remove());
+  fresh.forEach(n => n.animate([{transform: `translateX(${dir * 40}%)`, opacity: 0}, {transform: 'translateX(0)', opacity: 1}], opt));
+}
 // desktop: the week arrows, and a click on the month shows that week / day in the weekly calendar
 document.addEventListener('click', e => {
   const wb = e.target.closest('#weekly [data-wk]');
-  if (wb){ week = Math.max(0, Math.min(WEEKS - 1, week + +wb.dataset.wk)); $('weekly').innerHTML = weekHTML(); return; }
+  if (wb){ showWeek(Math.max(0, Math.min(WEEKS - 1, week + +wb.dataset.wk))); return; }
   const mw = e.target.closest('.mwk[data-week]'), md = e.target.closest('.mday[data-date]');
   if (mw || md){
-    week = mw ? +mw.dataset.week : weekOf(md.dataset.date);
-    $('weekly').innerHTML = weekHTML();
+    showWeek(mw ? +mw.dataset.week : weekOf(md.dataset.date));
     const target = md ? $('d-' + md.dataset.date) : $('weekly');
     target.scrollIntoView({behavior: 'smooth', block: 'start'});
     if (md){ target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash'); }

@@ -1982,11 +1982,40 @@ def date_key(d):
     m, dd, y = (d or '01/01/1970').split('/')
     return f'{y}{int(m):02d}{int(dd):02d}'
 
-def best_hp(pulls):
+def pull_progress(p):
+    """(phase, health) of a wipe; phase None for bosses without phases. Same rule as shared.js PROGRESS / pullProgress.
+    The Coiled Altar (Taylor 2026-12-20): P1 Zul'jan, P2 Malacrass, P3 from Soulbinding judged on Zul'jan's health (both bosses
+    at 100% at the end of a P3 pull = reset after the wipe, health unknown)."""
+    hp = p.get('hp')
+    if str(p.get('enc')) == '3429':
+        hp = hp if isinstance(hp, dict) else {}
+        z, m = hp.get("Zul'jan"), hp.get('Malacrass')
+        if (p.get('casts') or {}).get('Soulbinding'):
+            return 3, (None if (z or 0) >= .999 and (m or 0) >= .999 else z)
+        if m is not None: return 2, m
+        return (1, z) if z is not None else (None, None)          # no health logged at all (an empty pull): skipped
     # lowest boss health on a wipe (Twin Fangs pulls carry one health per boss: use the higher of the two)
-    hps = [max(p['hp'].values()) if isinstance(p.get('hp'), dict) and p['hp'] else p.get('hp') for p in pulls if not p['kill']]
-    hps = [h for h in hps if isinstance(h, (int, float))]
-    return min(hps) if hps else None
+    h = (max(hp.values()) if hp else None) if isinstance(hp, dict) else hp
+    return None, (h if isinstance(h, (int, float)) else None)
+
+def best_progress(pulls):
+    """The furthest wipe: later phase first, then lower health (unknown health = the start of its phase). (phase, health)."""
+    best = None
+    for p in pulls:
+        if p['kill']: continue
+        ph, h = pull_progress(p)
+        if ph is None and h is None: continue
+        key = (-(ph or 0), 1.001 if h is None else h)          # unknown health ranks just behind 100%
+        if best is None or key < best[0]: best = (key, ph, h)
+    return (best[1], best[2]) if best else (None, None)
+
+def best_hp(pulls):
+    return best_progress(pulls)[1]
+
+def best_fields(pulls):
+    """{'best': health} plus 'phase' for bosses with phases (the home page shows "best P3 · 9.3%")."""
+    ph, h = best_progress(pulls)
+    return {'best': h, **({'phase': ph} if ph is not None else {})}
 
 def night_entry(data, night_file):
     pulls = data['pulls']
@@ -1995,9 +2024,9 @@ def night_entry(data, night_file):
     by_diff = {}
     for d in sorted({p.get('diff') for p in pulls if p.get('diff') is not None}):
         ps = [p for p in pulls if p.get('diff') == d]
-        by_diff[str(d)] = {'pulls': len(ps), 'kills': sum(1 for p in ps if p['kill']), 'best': best_hp(ps)}
+        by_diff[str(d)] = {'pulls': len(ps), 'kills': sum(1 for p in ps if p['kill']), **best_fields(ps)}
     return {'file': night_file, 'log': data['log'], 'date': first.get('date'), 'diff': first.get('diff'),
-            'pulls': len(pulls), 'kill': any(p['kill'] for p in pulls), 'best': best_hp(pulls),
+            'pulls': len(pulls), 'kill': any(p['kill'] for p in pulls), **best_fields(pulls),
             'byDiff': by_diff, 'updated': data['updated']}
 
 def merge_index(idx, entry):

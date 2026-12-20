@@ -78,9 +78,8 @@ a.boss:hover .nm{color:var(--accent)}
   <h1><a href="./" id="home" title="Start over"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
   <!-- the team picker is gone from the page (Taylor 2026-12-20); the team still comes from ?team= (default AC Mythic) -->
   <select id="team" hidden><option value="" disabled selected hidden>choose a team</option></select>
-  <!-- end of season availability poll: greyed out and not a link for now (Taylor 2026-12-20); to open it, make this
-       <a class="pollbtn" href="poll">end of season availability poll</a> -->
-  <span class="pollbtn off" aria-disabled="true" title="Not open yet">end of season availability poll</span>
+  <!-- end of season availability poll (opened 2026-12-20, Taylor: "make the home page button clickable") -->
+  <a class="pollbtn" href="poll">end of season availability poll</a>
   <h2 class="step sm" id="diffHead">select difficulty</h2>
   <div class="seg diffpick locked" id="diffSeg" role="group" aria-labelledby="diffHead">
     <button type="button" data-d="14" disabled>normal<span></span></button><button type="button" data-d="15" disabled>heroic<span></span></button><button type="button" data-d="16" disabled>mythic<span></span></button>
@@ -124,10 +123,9 @@ async function dropFlagged(id, boss){
     try {
       const r = await fetch(`${e.file}?t=${Date.now()}`, {cache: 'no-store'}); if (!r.ok) return;
       const D = await r.json(), keep = (D.pulls || []).filter(p => !hidden.includes(flagKey(D, p))), by = {};
-      // same as the uploader's night_entry: lowest boss health on a wipe (pages with two bosses: the higher of the two)
-      const hp = p => p.hp && typeof p.hp === 'object' ? (Object.keys(p.hp).length ? Math.max(...Object.values(p.hp)) : null) : p.hp;
+      // same as the uploader's night_entry: the furthest wipe (shared.js pullProgress: phase, then boss health)
       keep.forEach(p => { const s = (by[p.diff] ||= {pulls: 0, kills: 0, best: null}); s.pulls++; if (p.kill) s.kills++;
-        const h = hp(p); if (!p.kill && typeof h === 'number' && (s.best == null || h < s.best)) s.best = h; });
+        const g = pullProgress(p); if (!p.kill && (g.phase || g.hp != null) && further(g, s.best == null ? null : {phase: s.phase, hp: s.best})){ s.best = g.hp; s.phase = g.phase; } });
       e.byDiff = by;
     } catch (err) {}
   }));
@@ -138,10 +136,11 @@ let diff = null;
 const canOpen = b => b.page && (!b.test || SHOW_UNTESTED);
 // one boss's pulls on a difficulty: nights that hold more than one difficulty carry byDiff; older nights are one difficulty each
 function stats(nights, d){
-  let pulls = 0, kills = 0, best = null;
+  let pulls = 0, kills = 0, best = null;   // best = {phase, hp}: the furthest wipe (phase first for bosses with phases)
   (nights || []).forEach(e => { const s = e.byDiff ? e.byDiff[d] : e.diff === d ? {pulls: e.pulls, kills: e.kill ? 1 : 0, best: e.best} : null;
     if (!s) return; pulls += s.pulls; kills += s.kills;
-    if (s.best != null && (best == null || s.best < best)) best = s.best; });
+    const g = {phase: s.phase, hp: s.best};
+    if ((g.phase || g.hp != null) && further(g, best)) best = g; });
   return {pulls, kills, best};
 }
 const teamPulls = (id, d) => BOSSES.filter(canOpen).reduce((a, b) => a + stats(IDX[id][b.id], d).pulls, 0);
@@ -170,7 +169,7 @@ function renderBosses(){
   list.classList.toggle('locked', !team);
   list.innerHTML = BOSSES.map(b => {
     const s = data && canOpen(b) ? stats(IDX[team.id][b.id], diff) : null;
-    const line = s && s.pulls ? `<span class="ps">${s.pulls} pull${s.pulls === 1 ? '' : 's'} · ${s.kills ? '<span class="k">Killed</span>' : s.best != null ? `best ${(s.best * 100).toFixed(1)}%` : 'no kill'}</span>` : '';
+    const line = s && s.pulls ? `<span class="ps">${s.pulls} pull${s.pulls === 1 ? '' : 's'} · ${s.kills ? '<span class="k">Killed</span>' : s.best ? `best ${progressText(s.best)}` : 'no kill'}</span>` : '';
     const inner = `<span class="pic"><img src="img/bosses/${b.id}.webp" alt="" loading="lazy" onerror="this.remove()"></span><span class="nm">${esc(b.name)}${line}</span>`;
     if (s && (s.pulls || openDiff(diff, b.id, team))) return `<li><a class="boss" href="${bossUrl(b.page, team.id, diff)}">${inner}</a></li>`;
     const tip = !team ? 'Choose your team first' : !b.page ? 'Not yet supported' : hasData[team.id] === false ? 'No data for this team yet'
