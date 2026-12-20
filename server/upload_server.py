@@ -19,6 +19,11 @@ straight from the site folder.
                           half-hour steps from 9:00 AM Eastern (0) to 3:00 AM (36). Saves data/poll/votes.json and adds
                           a snapshot line (when, who, before, after) to data/poll/.votes-log.jsonl (dot file: never served)
                           -> {"ok": true, "votes": {...}}
+  PUT /api/cowboy/score   the Cowboy game's leaderboard (taynalysis.com/cowboy/): a player's score, no key (the game has
+                          no sign-in, by design): body {"name": 1-12 letters, digits, spaces or . _ -, "score": 0-1000000}.
+                          Each name (any capitals) keeps only its best score. Saves data/cowboy/leaderboard.json
+                          -> {"ok": true, "scores": [{"name", "score", "at"}, ...]} (best first)
+  GET /api/cowboy/leaderboard   the same list                              -> {"ok": true, "scores": [...]}
   GET /api/check          confirm an upload token works                    -> {"ok": true}
   GET /api/editor-check   confirm an editor (admin) key works              -> {"ok": true}
   GET /api/health         is the service running (no token needed)         -> {"ok": true}
@@ -27,6 +32,9 @@ Poll history (run on the server):
   sudo -u taynalysis python3 /opt/taynalysis/upload_server.py --history [name]   every saved change, numbered
   sudo -u taynalysis python3 /opt/taynalysis/upload_server.py --revert <number>  put that raider back to how they were
                                                                                  just before change <number>
+
+Cowboy leaderboard (run on the server):
+  sudo -u taynalysis python3 /opt/taynalysis/upload_server.py --cowboy-remove "<name>"   take a name off the board
 
 Settings come from environment variables (set in the systemd unit):
   TAYNALYSIS_SITE        site folder Caddy serves                 (default /srv/taynalysis/site)
@@ -43,7 +51,7 @@ TOKEN_FILE = os.environ.get('TAYNALYSIS_TOKEN_FILE', '/etc/taynalysis/upload-tok
 PORT = int(os.environ.get('TAYNALYSIS_PORT', '8787'))
 MAX_BYTES = 25 * 1024 * 1024
 ALLOWED = {'.html', '.json', '.txt', '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.woff2',
-           '.wasm', '.pck'}   # .wasm / .pck: the Eagle Preview game's web build (taynalysis.com/eaglepreview/)
+           '.wasm', '.pck'}   # .wasm / .pck: the Cowboy game's web build (taynalysis.com/cowboy/)
 SEGMENT = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$')     # no leading dot, no slashes, no spaces
 EDITOR_FILE = os.environ.get('TAYNALYSIS_EDITOR_FILE', '/etc/taynalysis/editor-key')
 # boss page -> group sets it has -> what a player's value may be
@@ -114,6 +122,29 @@ def poll_save(votes, name, before, after, note=None):
     if note: line['note'] = note
     with open(log, 'a', encoding='utf-8') as f:
         f.write(json.dumps(line, ensure_ascii=False) + '\n')
+
+# ---- Cowboy game leaderboard (taynalysis.com/cowboy/) ----
+COWBOY_NAME = re.compile(r'^[A-Za-z0-9 ._-]{1,12}$')   # the game's pixel font has these characters
+COWBOY_MAX_SCORE = 1000000
+COWBOY_KEEP = 200                                       # most names kept on the board
+COWBOY_RATE = (60, 600)                                 # at most 60 scores per 10 minutes from one address
+COWBOY_HITS = {}
+
+def cowboy_path():
+    return os.path.join(SITE, 'data', 'cowboy', 'leaderboard.json')
+
+def cowboy_load():
+    try:
+        with open(cowboy_path(), encoding='utf-8') as f:
+            return json.load(f).get('scores', [])
+    except (OSError, ValueError):
+        return []
+
+def cowboy_save(scores):
+    """Sort best first (ties: whoever got there first), keep the top COWBOY_KEEP, write the file (GROUP_LOCK held)."""
+    scores.sort(key=lambda s: (-s['score'], s['at']))
+    del scores[COWBOY_KEEP:]
+    write_atomic(cowboy_path(), json.dumps({'at': int(time.time()), 'scores': scores}, separators=(',', ':')).encode())
 
 PULL_KEY = re.compile(r'^[A-Za-z0-9_.-]{1,80}#[0-9]{1,4}$')        # a pull: its log's name and its number in that log
 
@@ -242,6 +273,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == '/api/health':
             return self.reply(200, {'ok': True})
+        if path == '/api/cowboy/leaderboard':
+            return self.reply(200, {'ok': True, 'scores': cowboy_load()})
         if path == '/api/editor-check':
             return self.reply(200, {'ok': True}) if EDITOR_KEY and self.authorized(EDITOR_KEY) else self.reply(401, {'ok': False, 'error': 'bad editor key'})
         if path == '/api/check':
@@ -318,8 +351,44 @@ class Handler(BaseHTTPRequestHandler):
             poll_save(votes, name, before, rec)
         self.reply(200, {'ok': True, 'votes': votes})
 
+    def put_cowboy_score(self):
+        ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
+        now = time.time()
+        with GROUP_LOCK:
+            hits = [t for t in COWBOY_HITS.get(ip, []) if now - t < COWBOY_RATE[1]]
+            if len(hits) >= COWBOY_RATE[0]:
+                COWBOY_HITS[ip] = hits
+                return self.reply(429, {'ok': False, 'error': 'too many scores, wait a few minutes'})
+            COWBOY_HITS[ip] = hits + [now]
+            if len(COWBOY_HITS) > 5000: COWBOY_HITS.clear()
+        data = self.read_body(1024)
+        if data is None:
+            return
+        try:
+            body = json.loads(data)
+            name = ' '.join(str(body.get('name', '')).split())     # no spaces at the ends, none doubled
+            score = body.get('score')
+            ok = (COWBOY_NAME.match(name) and isinstance(score, int) and not isinstance(score, bool)
+                  and 0 <= score <= COWBOY_MAX_SCORE)
+        except (ValueError, TypeError, AttributeError):
+            ok = False
+        if not ok:
+            return self.reply(400, {'ok': False, 'error': 'not a valid score'})
+        with GROUP_LOCK:
+            scores = cowboy_load()
+            old = next((s for s in scores if s['name'].lower() == name.lower()), None)
+            if old is None:
+                scores.append({'name': name, 'score': score, 'at': int(now)})
+                cowboy_save(scores)
+            elif score > old['score']:
+                old.update(name=name, score=score, at=int(now))
+                cowboy_save(scores)
+        self.reply(200, {'ok': True, 'scores': scores})
+
     def do_PUT(self):
         path = urlsplit(self.path).path
+        if path == '/api/cowboy/score':
+            return self.put_cowboy_score()
         if path == '/api/poll/vote':
             return self.put_vote()
         if path.startswith('/api/groups/'):
@@ -376,9 +445,25 @@ def poll_cli(args):
     sys.exit('Use --history [name] or --revert <number> (a number from --history).')
 
 
+def cowboy_cli(args):
+    """--cowboy-remove <name>: take a name off the Cowboy leaderboard (any capitals)."""
+    if len(args) != 2:
+        sys.exit('Use --cowboy-remove "<name>"')
+    name = ' '.join(args[1].split())
+    with GROUP_LOCK:
+        scores = cowboy_load()
+        kept = [s for s in scores if s['name'].lower() != name.lower()]
+        if len(kept) == len(scores):
+            sys.exit(f'{name} is not on the leaderboard.')
+        cowboy_save(kept)
+    print(f'Removed {name} from the leaderboard.')
+
+
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] in ('--history', '--revert'):
         poll_cli(sys.argv[1:]); sys.exit()
+    if len(sys.argv) > 1 and sys.argv[1] == '--cowboy-remove':
+        cowboy_cli(sys.argv[1:]); sys.exit()
     os.makedirs(SITE, exist_ok=True)
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     print(f'Taynalysis upload service on 127.0.0.1:{PORT}, saving into {SITE}', flush=True)
