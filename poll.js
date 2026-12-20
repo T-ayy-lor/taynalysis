@@ -318,7 +318,7 @@ function monthHTML(){
       h += `<div class="mday${off ? ' off' : ''}${iso < td ? ' past' : ''}" data-date="${iso}" title="${cx ? 'Cancelled raid' : 'Show this day in the weekly calendar'}"><div class="num">${lbl}</div><div class="mbar">${fill}</div></div>`;
     }
   }
-  h += `</div><div class="mkey"><div class="lab">Raiders available</div><div class="steps">${steps()}</div><div class="out"><span class="sh"></span>1+ hours with 20+ raiders available</div><div class="out"><span class="rd"></span>Scheduled raid, ${raidText()}</div>${me ? `<div class="out"><span class="mk"></span>Your availability</div>` : ''}<div class="out"><svg class="kx" viewBox="0 0 17 17" stroke="#ff6b5e" stroke-width="2.6" stroke-linecap="round"><path d="M3 3l11 11M14 3 3 14"/></svg>Cancelled raid</div><div class="tz">Times in your time zone: <b>${esc(TZ)}</b></div></div>`;
+  h += `</div><div class="mkey"><div class="lab">Raiders available</div><div class="steps">${steps()}</div><div class="out"><span class="sh"></span>1+ hours with 20+ raiders available</div><div class="out"><span class="rd"></span>Scheduled raid, ${raidText()}</div>${me ? `<div class="out"><span class="mk"></span>Your availability</div>` : ''}<div class="out"><svg class="kx" viewBox="0 0 17 17" stroke="#ff6b5e" stroke-width="2.6" stroke-linecap="round"><path d="M3 3l11 11M14 3 3 14"/></svg>Cancelled raid</div><div class="tz"><span class="jump">Click a week or day to jump to it in the weekly view</span><span>Times in your time zone: <b>${esc(TZ)}</b></span></div></div>`;
   return h;
 }
 function weekHTML(){

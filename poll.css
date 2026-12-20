@@ -335,3 +335,7 @@ body:not(.phone) .phone-ui{display:none}
 #weekly .wghost{position:absolute;inset:0 0 auto 0;pointer-events:none}
 /* the weekly calendar's 20+ outline takes the mouse so its tooltip shows (its wrapper stays click-through) */
 .hlline{pointer-events:auto;cursor:default}
+/* month key: "click to jump" hint (Taylor 2026-12-20), on the time zone line, left of it */
+.mkey .tz{display:flex;align-items:center;gap:22px;flex-wrap:wrap;justify-content:flex-end}
+.mkey .jump{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.mkey .jump::before{content:"";width:14px;height:14px;flex:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2l14 10-6.2 1.2 3.6 7.3-2.8 1.4-3.6-7.3L5 19z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2l14 10-6.2 1.2 3.6 7.3-2.8 1.4-3.6-7.3L5 19z'/%3E%3C/svg%3E") center/contain no-repeat}
