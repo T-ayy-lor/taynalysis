@@ -42,7 +42,8 @@ SITE = os.path.realpath(os.environ.get('TAYNALYSIS_SITE', '/srv/taynalysis/site'
 TOKEN_FILE = os.environ.get('TAYNALYSIS_TOKEN_FILE', '/etc/taynalysis/upload-token')
 PORT = int(os.environ.get('TAYNALYSIS_PORT', '8787'))
 MAX_BYTES = 25 * 1024 * 1024
-ALLOWED = {'.html', '.json', '.txt', '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.woff2'}
+ALLOWED = {'.html', '.json', '.txt', '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.woff2',
+           '.wasm', '.pck'}   # .wasm / .pck: the Eagle Preview game's web build (taynalysis.com/eaglepreview/)
 SEGMENT = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$')     # no leading dot, no slashes, no spaces
 EDITOR_FILE = os.environ.get('TAYNALYSIS_EDITOR_FILE', '/etc/taynalysis/editor-key')
 # boss page -> group sets it has -> what a player's value may be
