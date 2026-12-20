@@ -53,6 +53,10 @@ h1 a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .nm .ps .k{color:var(--good)}
 /* difficulty picker: same switch as the boss pages, bigger; dim until a team is chosen */
 .diffpick button{font-size:.95rem;padding:8px 16px}
+/* the end of season availability poll, in the team picker's old place */
+.pollbtn{display:flex;align-items:center;justify-content:center;margin-top:22px;width:min(100%,230px);height:34px;padding:0 14px;font:600 .95rem var(--f-body);color:var(--accent);background:var(--panel);border:1px solid var(--accent);border-radius:6px;text-decoration:none;white-space:nowrap}
+a.pollbtn:hover{background:var(--accent);color:var(--panel)}
+.pollbtn.off{color:var(--muted);border-color:var(--line);opacity:.45;filter:grayscale(1);cursor:not-allowed}
 .diffpick button span{font-family:ui-monospace,Menlo,monospace;font-weight:400;font-size:.82rem;margin-left:4px;opacity:.75}
 .diffpick.locked{opacity:.22;filter:grayscale(1)}
 a.boss:hover{border-color:var(--accent)}
@@ -71,13 +75,12 @@ a.boss:hover .nm{color:var(--accent)}
 </head>
 <body>
 <div class="wrap">
-  <h1><a href="./?team=" id="home" title="Start over"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
-  <label class="step sm" for="team">select your team</label>
-  <div class="teampick">
-    <select id="team" required>
-      <option value="" disabled selected hidden>choose a team</option>
-    </select>
-  </div>
+  <h1><a href="./" id="home" title="Start over"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
+  <!-- the team picker is gone from the page (Taylor 2026-12-20); the team still comes from ?team= (default AC Mythic) -->
+  <select id="team" hidden><option value="" disabled selected hidden>choose a team</option></select>
+  <!-- end of season availability poll: greyed out and not a link for now (Taylor 2026-12-20); to open it, make this
+       <a class="pollbtn" href="poll">end of season availability poll</a> -->
+  <span class="pollbtn off" aria-disabled="true" title="Not open yet">end of season availability poll</span>
   <h2 class="step sm" id="diffHead">select difficulty</h2>
   <div class="seg diffpick locked" id="diffSeg" role="group" aria-labelledby="diffHead">
     <button type="button" data-d="14" disabled>normal<span></span></button><button type="button" data-d="15" disabled>heroic<span></span></button><button type="button" data-d="16" disabled>mythic<span></span></button>
@@ -155,8 +158,8 @@ function renderDiffs(){
   dseg.querySelectorAll('button').forEach(b => { const d = +b.dataset.d, n = ready ? teamPulls(team.id, d) : 0;
     b.disabled = !n; b.setAttribute('aria-pressed', String(!!ready && d === diff));
     b.querySelector('span').textContent = ready ? n : ''; b.title = ready && !n ? `No ${DN[d]} pulls yet` : ''; });
-  // the team dropdown matches the switch's width (which grows with the pull counts)
-  document.querySelector('.teampick').style.width = `min(100%, ${dseg.getBoundingClientRect().width}px)`;
+  // the poll button matches the switch's width (which grows with the pull counts)
+  document.querySelector('.pollbtn').style.width = `min(100%, ${dseg.getBoundingClientRect().width}px)`;
 }
 dseg.querySelectorAll('button').forEach(b => b.onclick = () => { diff = +b.dataset.d; keepUrl(); renderDiffs(); renderBosses(); });
 document.fonts && document.fonts.ready.then(renderDiffs);   // the switch's width changes once the font has loaded
@@ -186,9 +189,9 @@ function useTeam(id, push){
   renderDiffs(); renderBosses();
 }
 sel.onchange = () => useTeam(sel.value, true);
-// for now the home page opens on AC Mythic, Mythic (Taylor 2026-10-31); the title's "?team=" (empty) starts over with nothing picked
+// the home page opens on AC Mythic, Mythic (Taylor 2026-10-31); with no team picker on the page (2026-12-20) an empty ?team= does too
 const DEFAULT_TEAM = 'ac-mythic', DEFAULT_DIFF = 16;
-const urlTeam = () => { const q = new URLSearchParams(location.search).get('team'); return q === null ? DEFAULT_TEAM : q; };
+const urlTeam = () => new URLSearchParams(location.search).get('team') || DEFAULT_TEAM;
 useTeam(urlTeam(), false);
 TEAMS.forEach(t => checkData(t.id));
 addEventListener('pageshow', () => useTeam(urlTeam(), false));

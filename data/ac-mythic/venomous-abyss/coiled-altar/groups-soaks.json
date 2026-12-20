@@ -1,0 +1,875 @@
+{
+ "changes": [
+  {
+   "at": 1794448260,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Spellrift",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Shènròn"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Shènròn",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Integralgrip",
+     "Phurry",
+     "Snakespeare"
+    ]
+   }
+  },
+  {
+   "at": 1794448472,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Spellrift",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Shènròn"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Shènròn",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Integralgrip",
+     "Phurry",
+     "Snakespeare"
+    ]
+   }
+  },
+  {
+   "at": 1794449230,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Spellrift",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Shènròn"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Shènròn",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Integralgrip",
+     "Phurry",
+     "Snakespeare"
+    ]
+   }
+  },
+  {
+   "at": 1794453102,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Shènròn"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Shènròn",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Integralgrip",
+     "Phurry",
+     "Snakespeare"
+    ]
+   }
+  },
+  {
+   "at": 1794533691,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Bowbot"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Sueldh",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Bowbot",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Bowbot",
+     "Sueldh",
+     "Phurry"
+    ]
+   }
+  },
+  {
+   "at": 1794533899,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Progenesis",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Bowbot"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Progenesis",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Bowbot",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Bowbot",
+     "Sueldh",
+     "Phurry"
+    ]
+   }
+  },
+  {
+   "at": 1794538949,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Progenesis",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Bowbot"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Progenesis",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Bowbot",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Bowbot",
+     "Sueldh",
+     "Phurry",
+     "Snakespeare"
+    ]
+   }
+  },
+  {
+   "at": 1795052139,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Shènròn",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Bowbot"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Shènròn",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Bowbot",
+     "Zynzii"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Bowbot",
+     "Sueldh",
+     "Phurry",
+     "Progenesis"
+    ]
+   }
+  },
+  {
+   "at": 1795138711,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Shènròn",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Zynzii",
+     "Sueldh"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Yuña",
+     "Cydk",
+     "Shènròn",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Spellrift",
+     "Tayluor",
+     "Roychi",
+     "Zynzii",
+     "Whispersix",
+     "Sueldh"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Integralgrip",
+     "Phurry",
+     "Snakespeare",
+     "Waynegry",
+     "Shènròn"
+    ]
+   }
+  },
+  {
+   "at": 1796263854,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Sueldh"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Sueldh",
+     "Spellrift"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Progenesis",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Snakespeare",
+     "Integralgrip",
+     "Phurry"
+    ]
+   }
+  },
+  {
+   "at": 1796348922,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Progenesis",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Snakespeare",
+     "Integralgrip",
+     "Phurry"
+    ]
+   }
+  },
+  {
+   "at": 1796358954,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Spellrift",
+     "Snakespeare",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Progenesis",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Roychi",
+     "Integralgrip",
+     "Phurry"
+    ]
+   }
+  },
+  {
+   "at": 1796866817,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Progenesis",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Progenesis",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Snakespeare",
+     "Integralgrip",
+     "Phurry"
+    ]
+   }
+  },
+  {
+   "at": 1797471634,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Sueldh",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Kiirelan",
+     "Monostereo",
+     "Sueldh",
+     "Cydk",
+     "Bigbot",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Spellrift",
+     "Snakespeare",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Roychi",
+     "Progenesis",
+     "Phurry"
+    ]
+   }
+  },
+  {
+   "at": 1797561063,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "11": [
+     "Calexanich",
+     "Daragnos",
+     "Zynzii",
+     "Monostereo",
+     "Sueldh",
+     "Cydk",
+     "Bowbot",
+     "Waynegry"
+    ],
+    "12": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Skwup",
+     "Roychi",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "31": [
+     "Calexanich",
+     "Daragnos",
+     "Zynzii",
+     "Monostereo",
+     "Sueldh",
+     "Cydk",
+     "Bowbot",
+     "Waynegry"
+    ],
+    "32": [
+     "Aktapewpew",
+     "Whispersix",
+     "Jeckw",
+     "Tayluor",
+     "Spellrift",
+     "Snakespeare",
+     "Yuña",
+     "Neineimuu"
+    ],
+    "33": [
+     "Aktapewpew",
+     "Jeckw",
+     "Skwup",
+     "Tayluor",
+     "Roychi",
+     "Progenesis",
+     "Phurry"
+    ]
+   }
+  }
+ ]
+}

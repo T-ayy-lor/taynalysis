@@ -222,6 +222,84 @@
    "log": "WoWCombatLog-110926_202209.txt",
    "date": "11/9/2026",
    "updated": "2026-11-10T02:55:59+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-111126_201945.json",
+   "log": "WoWCombatLog-111126_201945.txt",
+   "date": "11/11/2026",
+   "updated": "2026-11-12T03:01:18+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-111126_221521.json",
+   "log": "WoWCombatLog-111126_221521.txt",
+   "date": "11/11/2026",
+   "updated": "2026-11-12T04:30:38+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-111226_202828.json",
+   "log": "WoWCombatLog-111226_202828.txt",
+   "date": "11/12/2026",
+   "updated": "2026-11-13T04:31:18+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-111626_202856.json",
+   "log": "WoWCombatLog-111626_202856.txt",
+   "date": "11/16/2026",
+   "updated": "2026-11-17T02:54:15+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-111826_202650.json",
+   "log": "WoWCombatLog-111826_202650.txt",
+   "date": "11/18/2026",
+   "updated": "2026-11-19T04:28:34+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-111926_202325.json",
+   "log": "WoWCombatLog-111926_202325.txt",
+   "date": "11/19/2026",
+   "updated": "2026-11-20T04:29:26+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-120226_202400.json",
+   "log": "WoWCombatLog-120226_202400.txt",
+   "date": "12/2/2026",
+   "updated": "2026-12-03T04:32:36+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-120326_201842.json",
+   "log": "WoWCombatLog-120326_201842.txt",
+   "date": "12/3/2026",
+   "updated": "2026-12-04T02:52:26+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-120326_222004.json",
+   "log": "WoWCombatLog-120326_222004.txt",
+   "date": "12/3/2026",
+   "updated": "2026-12-04T04:35:13+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-120926_201641.json",
+   "log": "WoWCombatLog-120926_201641.txt",
+   "date": "12/9/2026",
+   "updated": "2026-12-10T04:27:29+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-121026_202207.json",
+   "log": "WoWCombatLog-121026_202207.txt",
+   "date": "12/10/2026",
+   "updated": "2026-12-11T04:28:48+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-121626_203049.json",
+   "log": "WoWCombatLog-121626_203049.txt",
+   "date": "12/16/2026",
+   "updated": "2026-12-17T04:29:53+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-121726_202622.json",
+   "log": "WoWCombatLog-121726_202622.txt",
+   "date": "12/17/2026",
+   "updated": "2026-12-18T04:33:51+00:00"
   }
  ]
 }

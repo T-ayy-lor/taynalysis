@@ -57,9 +57,78 @@ function isTonight(date){
 const viewDate = (ns, view) => !view || view === 'all' ? null : (ns.find(n => n.key === view) || {}).date || null;
 const overallLabel = (n, date) => `Overall${isTonight(date) ? ' tonight' : ''} (${n} pull${n === 1 ? '' : 's'})`;
 
+// ---- every card's switch: Latest / Tonight / Overall (Taylor 2026-11-12: "separate latest, overall, and overall tonight") ----
+// 'latest' = the newest finished pull of the night(s) picked; 'night' = every pull of the night picked (All nights: the newest
+// night), its button says "Tonight" when it's tonight, else the date; 'all' = every night's pulls; or one pull's key.
+// view = this difficulty's pulls of the night(s) picked, every = this difficulty's pulls of every night (both in clock order, with nk).
+const nightsN = n => `${n} pull${n === 1 ? '' : 's'}`;
+const shortNight = d => { if (!d) return 'Night'; const [m, dd, y] = d.split('/'); return new Date(Date.UTC(+y, +m - 1, +dd)).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}); };
+function scopeLists(ns, view, every, viewKey){
+  const done = view.filter(p => !p.live), latest = done.length ? done[done.length - 1] : view[view.length - 1];   // a pull still going: only when picked
+  const nk = viewKey === 'all' ? (every.length ? every[every.length - 1].nk : null) : viewKey;
+  const night = every.filter(p => p.nk === nk), n = ns.find(x => x.key === nk), date = n ? n.date : null;
+  return {latest, night, every, date, tonight: isTonight(date), distinct: night.length > 0 && night.length !== every.length};
+}
+// the dropdown: Latest, the pulls of the night(s) picked (newest first), the night's overall, every night's overall
+function scopeMenu(S, view, allView, label, dayLabel){
+  return [['latest', S.latest ? `Latest · ${allView ? dayLabel(S.latest.night) + ' · ' : ''}Pull ${S.latest.seq}` : 'Latest pull'],
+    ...view.slice().reverse().map(p => [p.key, label(p, allView)]),
+    ...(S.distinct ? [['night', `${S.tonight ? 'Overall tonight' : dayLabel(S.date) + ' · overall'} (${nightsN(S.night.length)})`]] : []),
+    ['all', S.distinct ? `Overall · all nights (${nightsN(S.every.length)})` : overallLabel(S.every.length, S.date)]];
+}
+// a card's pick, checked against what's there (noAll: a one-pull card)
+function scopeFix(v, S, view, noAll){
+  if (!['latest', 'night', 'all'].includes(v) && !view.some(p => p.key === v)) v = DEF_SCOPE;
+  if (v === 'night' && !S.distinct) v = 'all';
+  if (noAll && (v === 'all' || v === 'night')) v = 'latest';
+  return v;
+}
+const scopeList = (S, v, view) => v === 'all' ? S.every : v === 'night' ? S.night : v === 'latest' ? (S.latest ? [S.latest] : []) : view.filter(p => p.key === v);
+const spansNights = list => new Set(list.map(p => p.nk)).size > 1;
+const SCOPE_SEG = '<button type="button" data-v="latest">Latest</button><button type="button" data-v="night">Tonight</button><button type="button" data-v="all">Overall</button>';
+function scopeSeg(sg, v, S, noAll){
+  if (!sg) return;
+  sg.querySelectorAll('button').forEach(b => {
+    if (b.dataset.v === 'night'){ b.hidden = !S.distinct || noAll; b.textContent = S.tonight ? 'Tonight' : shortNight(S.date); b.title = S.tonight ? "Tonight's pulls" : `Every pull of ${shortNight(S.date)}`; }
+    if (b.dataset.v === 'all'){ b.hidden = !!noAll; b.title = S.distinct ? 'Every night' : ''; }
+    b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
+}
+// a click that redraws the page keeps the card it was made in where it was on screen (Taylor 2026-11-12: switching Latest /
+// Overall moved the page): its top is put back after the redraw and again once the cards' heights settle
+function holdPlace(el, fn){
+  const box = el && el.closest ? (el.closest('.panel') || el) : null, top = box ? box.getBoundingClientRect().top : null;
+  fn();
+  if (top == null) return;
+  // at the bottom of the page a shorter page can't scroll that far: it keeps enough height (blank at the end) to hold the card
+  const de = document.documentElement;
+  const fix = () => { if (!box.isConnected) return; de.style.minHeight = '';
+    const want = scrollY + box.getBoundingClientRect().top - top, maxY = de.scrollHeight - innerHeight;
+    if (want > maxY + 0.5) de.style.minHeight = Math.ceil(de.scrollHeight + want - maxY) + 'px';
+    if (Math.abs(want - scrollY) > 0.5) scrollTo(scrollX, want); };
+  fix(); requestAnimationFrame(() => { fix(); requestAnimationFrame(fix); }); setTimeout(fix, 120); setTimeout(fix, 400);
+}
+
 // ---- "ignore events after N deaths": mechanics stop at the Nth raider death of each pull; meters (damage, healing,
 // dispels) keep the whole pull. One dropdown beside the difficulty buttons; off (–, the whole pull) by default ----
 let DEATH_CUT = 0;   // off by default (Taylor 2026-10-31)
+
+// ---- a viewer's picks survive a reload (Taylor 2026-11-12: "upon updating with new fights or refreshing for new updates, i want
+// what filters the user has selected to be maintained"): each boss page hands keepView() what to save (pull picks, night, death
+// filter, overlay sets, sorting...), saved for this tab (sessionStorage) when the page goes away, read back by keptView() on load.
+// Follow the raid clears it (it's meant to land on Latest on the newest night). Picks older than 12 hours are dropped. ----
+const VIEW_KEY = 'tay-view:' + location.pathname + '|' + (new URLSearchParams(location.search).get('team') || '');
+let VIEW_SKIP = false;
+function keptView(){
+  try { const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); if (v && Date.now() - v.at < 12 * 3600e3) return v.s; } catch (e) {}
+  return null;
+}
+function keepView(get){
+  addEventListener('pagehide', () => { if (VIEW_SKIP) return; try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({at: Date.now(), s: get()})); } catch (e) {} });
+}
+function forgetViews(){
+  VIEW_SKIP = true;
+  try { Object.keys(sessionStorage).filter(k => k.startsWith('tay-view:')).forEach(k => sessionStorage.removeItem(k)); } catch (e) {}
+}
 // when the pull's Nth death happened (Infinity when fewer died or the filter is off)
 function cutTime(p, n = DEATH_CUT){
   if (!n) return Infinity;
@@ -118,9 +187,16 @@ function initDeathCut(onChange){
 // row); one column (narrow screens): every card at its own height ----
 const PAIR_MIN = 480;   // about 12 rows before a paired card scrolls (Taylor: it scrolled at too small a size)
 function fitPairs(){
+  // re-measuring clears the cards' heights for a moment: hold the page's height and put the scroll position back, so sorting or a
+  // redraw never moves the page (Taylor 2026-11-12: "page position reset when sorting stuff, that should never happen")
+  const de = document.documentElement, y = scrollY, x = scrollX, mh = de.style.minHeight;
+  de.style.minHeight = de.scrollHeight + 'px';
   document.querySelectorAll('.mods').forEach(g => {
     const cards = [...g.children].filter(c => c.classList.contains('panel'));
     cards.forEach(c => { c.style.height = ''; c.classList.remove('fit'); const tw = c.querySelector(':scope > .tw'); if (tw) tw.classList.remove('scrollfit', 'more'); });
+    // two columns ending on an odd card: the last one spans both (Taylor 2026-11-12), so no empty half row at the bottom
+    const shown = cards.filter(c => !c.hidden && getComputedStyle(c).display !== 'none');
+    cards.forEach(c => { c.style.gridColumn = shown.length % 2 && c === shown[shown.length - 1] ? '1 / -1' : ''; });
     if (getComputedStyle(g).gridTemplateColumns.split(' ').length < 2) return;
     const rows = {};
     cards.filter(c => c.offsetParent !== null).forEach(c => (rows[c.offsetTop] = rows[c.offsetTop] || []).push(c));
@@ -129,6 +205,10 @@ function fitPairs(){
       r.forEach((c, i) => { c.style.height = h + 'px';
         if (hs[i] > h){ c.classList.add('fit'); const tw = c.querySelector(':scope > .tw'); if (tw) tw.classList.add('scrollfit'); } }); });
   });
+  de.style.minHeight = mh;
+  // a table wider than its stacked card (Twin Fangs' venom table on a phone) keeps scrolling sideways (its titles then stay put)
+  document.querySelectorAll('.vpanel .vt').forEach(el => el.classList.toggle('wide', el.scrollWidth > el.clientWidth + 1));
+  if (Math.abs(scrollY - y) > 1 || Math.abs(scrollX - x) > 1) scrollTo(x, y);
 }
 (() => { let q = false; const later = () => { if (!q){ q = true; requestAnimationFrame(() => { q = false; fitPairs(); }); } };
   new MutationObserver(later).observe(document.documentElement, {childList: true, subtree: true});
@@ -359,29 +439,39 @@ function groupEditor(el, o){
   });
 }
 
-// ---- LOCAL PREVIEW ONLY (localhost): reload when the site's files change (Taylor 2026-11-02: "i cant see ur changes bc i
-// havent refreshed" ... "this is for the local server only"). Every 2 s, while the tab is visible, ask the preview server
-// (HEAD, nothing downloaded) whether this page or its own scripts / styles changed; reload when one did. Waits while an
-// "Edit groups" box is open, so picks being made aren't lost. The live site never runs this. ----
+// ---- reload when the site's files change. Local preview (Taylor 2026-11-02): every 2 s, right away. Live site (Taylor 2026-11-11:
+// "can we force a refresh somehow?"): every 60 s, ask the server (HEAD, nothing downloaded) whether this page or its own scripts /
+// styles changed; once one did, reload as soon as nobody has touched the page for 15 s (or the tab is in the background). Never
+// while an edit box (Edit groups / spots / soak groups / Line up the map) is open or someone is typing; the scroll position is
+// kept. ----
 (() => {
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
+  const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const EVERY = LOCAL ? 2000 : 60000, IDLE = LOCAL ? 0 : 15000, KEY = 'tay-scroll:' + location.pathname + location.search;
   const files = () => [location.pathname, ...[...document.scripts].map(s => s.src), ...[...document.querySelectorAll('link[rel="stylesheet"]')].map(l => l.href)]
     .filter(u => u).map(u => new URL(u, location.href)).filter(u => u.origin === location.origin).map(u => u.pathname);
   const stamp = async path => { try { const r = await fetch(path + '?v=' + Date.now(), {method: 'HEAD', cache: 'no-store'}); if (!r.ok) return null;
     return r.headers.get('etag') || r.headers.get('last-modified') || r.headers.get('content-length'); } catch (e) { return null; } };
   const seen = {};
-  let pending = false;
-  const busy = () => document.querySelector('details.grped[open]') || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.closest('details.grped'));
+  let pending = false, active = Date.now();
+  ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'].forEach(e => addEventListener(e, () => { active = Date.now(); }, {passive: true, capture: true}));
+  const busy = () => document.querySelector('details.grped[open]') || (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+  const reload = () => { try { sessionStorage.setItem(KEY, String(Math.round(scrollY))); } catch (e) {} location.reload(); };
+  const ready = () => !busy() && (document.hidden || Date.now() - active >= IDLE);
   async function check(){
-    if (document.hidden) return;
-    if (pending){ if (!busy()) location.reload(); return; }
+    if (LOCAL && document.hidden) return;
+    if (pending){ if (ready()) reload(); return; }
     for (const f of [...new Set(files())]){
       const s = await stamp(f); if (s == null) continue;
       if (!(f in seen)){ seen[f] = s; continue; }
-      if (s !== seen[f]){ pending = true; if (!busy()) location.reload(); return; }
+      if (s !== seen[f]){ pending = true; if (ready()) reload(); return; }
     }
   }
-  addEventListener('load', () => { check(); setInterval(check, 2000); });
+  addEventListener('load', () => {
+    check(); setInterval(check, EVERY);
+    setInterval(() => { if (pending && ready()) reload(); }, 3000);   // once a change is seen, go as soon as the page is idle
+    let y = null; try { y = sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY); } catch (e) {}
+    if (y != null) setTimeout(() => scrollTo(0, +y), 1500);   // back where they were, after the page has drawn its data
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 })();
 
@@ -407,11 +497,17 @@ async function refreshFlags(slug){   // true when the flags changed
 .adminbox input{width:120px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:inherit;padding:4px 6px}
 .adminbox button{background:none;color:var(--muted);border:1px solid var(--line);border-radius:6px;font:600 .74rem var(--f-body);padding:4px 8px;cursor:pointer}
 .adminbox button:hover{color:var(--ink)} .adminbox .on{color:var(--accent);font-weight:600} .adminbox .bad{color:var(--crit)}
-button.ficon{flex:none;background:none;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:.85rem;line-height:1;padding:5px 7px;cursor:pointer}
+button.ficon{flex:none;background:none;border:1px solid var(--line);border-radius:6px;color:var(--muted);font:600 .78rem var(--f-body);line-height:1;padding:6px 8px;cursor:pointer;white-space:nowrap}
 button.ficon:hover{color:var(--ink)} button.ficon[aria-pressed="true"]{color:var(--crit);border-color:var(--crit)}
 /* Wowhead's tooltips are built from tables: the site's one-line table text leaked in and ran them off their right edge */
 .wowhead-tooltip table,.wowhead-tooltip td,.wowhead-tooltip th{white-space:normal !important;width:auto !important;max-width:100%}
-.wowhead-tooltip{max-width:calc(100vw - 16px)}`; document.head.appendChild(s); })();
+.wowhead-tooltip{max-width:calc(100vw - 16px)}
+/* column titles stay in view while a table scrolls, inside its card or with the page (Taylor 2026-11-12); clip instead of hidden
+   so a card that doesn't scroll itself lets them stick to the top of the window */
+.tw{overflow-x:clip}
+.tw th,table.st th{position:sticky;top:0;z-index:2;background:var(--panel);box-shadow:inset 0 -1px 0 var(--line)}
+/* stacked under the map, the card beside it no longer scrolls on its own: let its titles stick to the window */
+@media (max-width:1200px),(orientation:portrait){.vpanel .vt{overflow:clip}.vpanel .vt.wide{overflow:auto hidden}}`; document.head.appendChild(s); })();
 // the title row's "Admin key" field (after the night picker): saving a key there turns on admin mode in this browser (flag
 // icons beside the pull dropdowns, Edit groups); the server checks it (GET /api/editor-check) before it's kept
 function adminBox(){
@@ -444,7 +540,7 @@ function flagIcons(slug, selects, resolve, rerender){
     else {
       if (!b){ b = document.createElement('button'); b.type = 'button'; b.className = 'ficon'; sel.after(b); }
       const on = isFlagged(fk);
-      b.textContent = '⚑'; b.setAttribute('aria-pressed', String(on)); b.dataset.fk = fk;
+      b.textContent = on ? '⚑ Hidden' : '⚑ Hide pull'; b.setAttribute('aria-pressed', String(on)); b.dataset.fk = fk;   // a labelled button: the bare ⚑ was easy to miss
       b.title = on ? `Flagged: hidden from everyone but you${FLAGS.map[fk].note ? ' (' + FLAGS.map[fk].note + ')' : ''}. Click to unflag.` : 'Flag this pull as bad data: hides it from everyone but you';
       b.onclick = async () => {
         b.disabled = true;
@@ -482,6 +578,7 @@ function flagIcons(slug, selects, resolve, rerender){
     if (onIt && performance.timeOrigin >= note.at * 1000){ done = key; return; }   // opened on this boss after the pull began: already on Latest
     if (!(document.hidden || Date.now() - active >= IDLE) || busy()) return;   // someone's using the page: leave it (checked again in 5 s)
     done = key;
+    forgetViews();   // land on Latest on the newest night, not on the viewer's old picks
     if (onIt) location.reload(); else location.href = bossUrl(note.page, TEAM.id, note.diff);   // reload = back to Latest on the newest night
   }
   addEventListener('load', () => { check(); setInterval(check, 5000); });

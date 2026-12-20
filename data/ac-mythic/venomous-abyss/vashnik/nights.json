@@ -244,6 +244,23 @@
     }
    },
    "updated": "2026-11-10T02:55:59+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/vashnik/WoWCombatLog-111626_202856.json",
+   "log": "WoWCombatLog-111626_202856.txt",
+   "date": "11/16/2026",
+   "diff": 15,
+   "pulls": 2,
+   "kill": true,
+   "best": 1.0,
+   "byDiff": {
+    "15": {
+     "pulls": 2,
+     "kills": 1,
+     "best": 1.0
+    }
+   },
+   "updated": "2026-11-17T02:54:15+00:00"
   }
  ]
 }

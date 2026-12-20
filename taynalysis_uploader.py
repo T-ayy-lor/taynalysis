@@ -41,6 +41,9 @@ def group_files():
     fail = {b['slug'] for b in FAIL_BOSSES}   # pages on boss.js also save their map alignment (groups-cal.json)
     return {pg: GROUP_FILES.get(pg, ()) + ('flags',) + (('cal',) if pg in fail else ()) for pg in pages}
 is_groups_file = lambda f: f.startswith('groups-') and f.endswith('.json')
+# the end of season availability poll's answers: saved on the server by poll.html (PUT /api/poll/vote); site_files never
+# sends them (the server's copy is the real one), backup_groups copies them home
+POLL_FILES = ('data/poll/votes.json',)
 
 ENC, BOSS_NPC = '3420', '-257347-'           # Sszorak encounter ID and creature ID
 VIR_A, VIR_B, BOOM = '1297707', '1299899', '1300089'
@@ -118,9 +121,9 @@ class Parser:
         self.finished += 1
 
     @staticmethod
-    def add_pt(arr, t, x, y):
+    def add_pt(arr, t, x, y, f=None):
         if arr and t - arr[-1][0] < 0.1: return
-        arr.append((t, x, y))
+        arr.append((t, x, y) if f is None else (t, x, y, f))   # f: facing (radians, atan2 of the log's Y, X), FailParser only
 
     @staticmethod
     def tempest(c, g, amount, direct, t):
@@ -874,7 +877,6 @@ class KithixParser:
         r = Parser.split(rest)
         if ev == 'UNIT_DIED':
             if len(r) > 5:
-                if r[5] in c['orbSeen'] and c['orbSeen'][r[5]][5] is None: c['orbSeen'][r[5]][5] = t
                 if r[5].startswith('Player-'): c['died'].append((t, r[5]))
                 elif r[5].startswith('Creature-') and r[6].strip('"') in self.ADDS: c['npcDied'].append((t, r[5].rsplit('-', 1)[-1], r[6].strip('"')))
             return
@@ -918,26 +920,6 @@ class KithixParser:
         # ---- an egg that finished hatching (killing it in time stops the cast), and who dispelled each Overwhelming Fear
         if sname == 'Hatch' and ev == 'SPELL_CAST_SUCCESS':
             c['hatched'].append(t); return
-        # ---- frontals (cfg cones) and other NPC casts kept with the caster's spot (cfg castpos): [time, name, x, y, facing, unit id]
-        if ev == 'SPELL_CAST_SUCCESS' and hostile_src and len(r) > k + 17 and r[k] == src:
-            for grp, lst in (('cones', 'cones'), ('castpos', 'castpos')):
-                if sname in self.cfg.get(grp, ()):
-                    try: c[lst].append((t, sname, round(float(r[k + 14]), 2), round(float(r[k + 15]), 2), round(float(r[k + 17]), 3), src.rsplit('-', 1)[-1]))
-                    except ValueError: pass
-        # a globule's own aura going away = it's gone
-        if ev == 'SPELL_AURA_REMOVED' and src == dst and dst in c['orbSeen'] and c['orbSeen'][dst][5] is None:
-            c['orbSeen'][dst][5] = t
-        # players' debuffs and casts on a possessed player (cfg ccOn): [time, by, on, spell, 'aura' / 'cast']
-        cc_on = self.cfg.get('ccOn')
-        if cc_on and dst.startswith('Player-') and (cc_on, dst) in c['open'] and ev in ('SPELL_AURA_APPLIED', 'SPELL_CAST_SUCCESS', 'SPELL_INTERRUPT'):
-            o = self.owner(src)
-            if o and o != dst and (ev != 'SPELL_AURA_APPLIED' or r[-1] == 'DEBUFF'):
-                c['ccs'].append((t, o, dst, sname, 'aura' if ev == 'SPELL_AURA_APPLIED' else 'cast'))
-        # ---- things that appear on the ground (cfg drops): an NPC's own cast, logged with where it stands: [time, name, [x, y]]
-        if ev == 'SPELL_CAST_SUCCESS' and hostile_src and sname in self.cfg.get('drops', ()) and len(r) > k + 15 and r[k] == src:
-            try: c['drops'].append((t, sname, [round(float(r[k + 14]), 2), round(float(r[k + 15]), 2)]))
-            except ValueError: pass
-            return
         if ev == 'SPELL_DISPEL' and len(r) > 13 and dst.startswith('Player-'):   # a player cleansing a debuff off a player
             o = self.owner(src) or (src if src.startswith('Player-') else None)
             if o: c['dispels'].append((t, o, dst, r[13].strip('"')))
@@ -1122,11 +1104,12 @@ FAIL_BOSSES = [
                 'Soul Sever', 'Blighted Sever', 'Venomfang'},
          kicks={'Wail of Terror', 'Eternal Nightfall'},
          auras={'Dreadmarch', 'Gravebound', 'Gloombomb', 'Volatile Venom', 'Sever', 'Soul Sever', 'Blighted Sever', '#1283485',
-                '#1307425', '#1299266', '#1307652', 'Venomfang', 'Wail of Terror', 'Venom Rupture', 'Virulent Mutation',
+                '#1307425', '#1299266', '#1307652', 'Venomfang', 'Wail of Terror', 'Virulent Mutation',
                 'Mutagenic Venom', 'Malevolent Resonance'},
          drops={'Coalesced Venom', 'Virulent Mutation'},   # the globule's stalker casts it where it appears (exact spot)
          orbNpc={'268042': 'cv', '271982': 'vm'},         # globules: Coalesced Venom Stalker (green), Virulent Mutation (purple, Mythic)
          trails={'Volatile Venom', 'Mutagenic Venom', 'Dreadmarch', 'Unnerving Fixation'},   # carriers, possessed, fixated
+         trailFace={'Unnerving Fixation'},   # ghost trails also keep the player's facing (Taylor 2026-11-12)
          cones={'Sever', 'Blighted Sever', 'Soul Sever'},  # frontals: where the caster stood and faced when it landed
          stackev={'Venom Rupture'},                        # one stack per globule destroyed / exploded
          ccOn='Dreadmarch',                                # players' debuffs and casts on possessed players (CC)
@@ -1135,7 +1118,14 @@ FAIL_BOSSES = [
          snaps={'#1283594', '#1299296'},                   # Guillotine / Grim Guillotine landing: every player's spot then
          npc={'Consumed by Resentment', 'Veil of Twilight', 'Soulbinding', 'Soul Sever', 'Blighted Sever'},   # Severs: on the ghosts
          fixate={'Unnerving Fixation'},   # which Manifestation of Dread chases which player
-         hits={'Axegrinder', 'Noxious Ground', 'Defiled Ground', "Widow's Kiss", "Death's Embrace", 'Gloombomb', 'Volatile Venom',
+         # no Axegrinder / Noxious Ground / Volatile Venom hits or Venom Rupture auras (Taylor 2026-11-12: uploads "quite hefty";
+         # ~46% of a Mythic night, read by no page since the Avoidable damage panel went; stackev keeps the Venom Rupture counts)
+         # damage taken, one row per time caught (Taylor 2026-11-12): the spinning axes (Axegrinder 1285017, the axe's aura + ticks)
+         # and the altar's poison puddles (Noxious Ground 1283290); NOT Fangs of the Coiled Altar's raid-wide pulse (1282512)
+         dtaken={'Axegrinder', 'Noxious Ground'},
+         shieldev={'Spirit Shield'},       # Spiteful Soulcoiler's shield (Mythic): a stack goes per Gloombomb that lands on it
+         breaker={'Veil of Twilight'},     # Malacrass's absorb shield during Eternal Nightfall: who broke it
+         hits={'Defiled Ground', "Widow's Kiss", "Death's Embrace", 'Gloombomb',
                'Sever', 'Soul Sever', 'Blighted Sever', 'Deadly Venom', 'Unworthy', '#1297906', '#1283594', '#1299296'},
          pulses={'Execution', 'Grim Execution', 'Reclaim Essence', 'Eternal Nightfall', '#1283594', '#1299296', 'Spirit Erasure'},
          adds={'Spiteful Soulcoiler', 'Manifestation of Dread'}),
@@ -1215,7 +1205,8 @@ class FailParser:
                             dur=0.0, kill=False, ended=False, lastT=0.0, hp={}, track={}, specGuid={}, died=[], npcDied=[],
                             lasthit={}, casts={}, ctgt={}, auras={}, open={}, hits=[], npc=[], npcOpen={}, seen={},
                             kicks=[], kickOpen={}, pulses={}, dispels=[], npos={}, spawns=[], spawnG={}, diedG=set(), btrack={},
-                            fixate=[], fixOpen={}, drops=[], orbs=[], orbSeen={}, cones=[], stackev=[], ccs=[], castpos=[], ntrack={})
+                            fixate=[], fixOpen={}, drops=[], orbs=[], orbSeen={}, cones=[], stackev=[], ccs=[], castpos=[], ntrack={},
+                            dtaken={}, dtOpen={}, shieldev=[], breaks=[], lastAbs={}, lastSucc={})
             return
         if c is None: return
         t = Parser.ts(l) - c['t0']; c['lastT'] = t
@@ -1250,6 +1241,7 @@ class FailParser:
                 c['spawns'].append((t, r[6].strip('"'), dst.rsplit('-', 1)[-1])); c['spawnG'][dst] = (t, r[6].strip('"'))
             return
         hostile_src = not src.startswith('Player-') and not self.owner(src)
+        if ev == 'SPELL_CAST_SUCCESS' and hostile_src: c['lastSucc'][src] = t   # an absorb shield dropping as its cast finishes wasn't broken
         if not swing and ev != 'SPELL_ABSORBED':   # every enemy spell in the pull, for checking names against the journal
             try: hostile = int(r[3], 16) & 0x40
             except ValueError: hostile = 0
@@ -1263,7 +1255,10 @@ class FailParser:
             if own and own.startswith('Player-') and not info.startswith('Player-'): self.pets[info] = own
             try:
                 x, y = float(r[k + 14]), float(r[k + 15])
-                if info.startswith('Player-'): Parser.add_pt(c['track'].setdefault(info, []), t, x, y)
+                if info.startswith('Player-'):
+                    try: f = float(r[k + 17])
+                    except ValueError: f = None
+                    Parser.add_pt(c['track'].setdefault(info, []), t, x, y, f)
                 elif info.startswith(('Creature-', 'Vehicle-')) and not own.startswith('Player-'):
                     c['npos'][info] = (t, x, y)
                     nid = info.split('-')[5]
@@ -1325,6 +1320,25 @@ class FailParser:
             if not ts_ or t - ts_[-1] > 4.0: ts_.append(t)
             if ev == 'SPELL_CAST_SUCCESS' and dst.startswith('Player-'): c['ctgt'].setdefault(sname, []).append((t, dst))
             return
+        # ---- shields (Taylor 2026-11-12): who broke an absorb shield on an NPC (cfg breaker) = the last hit it absorbed
+        # (melee absorbs carry no spell, so the absorber starts at r[9]); [time, aura, unit id, who]
+        brk = self.cfg.get('breaker', ())
+        if brk and ev == 'SPELL_ABSORBED':
+            j = 9 if '-' in r[9] else 12
+            if len(r) > j + 5 and r[j + 5].strip('"') in brk:
+                o = self.owner(src) or (src if src.startswith('Player-') else None)
+                if o: c['lastAbs'][(r[j + 5].strip('"'), r[j])] = o
+        if brk and ev == 'SPELL_AURA_REMOVED' and sname in brk and not dst.startswith('Player-'):
+            who = c['lastAbs'].pop((sname, dst), None)
+            if t - c['lastSucc'].get(dst, -99) > 0.3: c['breaks'].append((t, sname, dst.rsplit('-', 1)[-1], who))   # gone with the cast: not broken
+        # a stacked shield on an NPC losing a stack (cfg shieldev; Spirit Shield: one per Gloombomb that lands on the add):
+        # [time, aura, unit id, stacks left (0 = gone), where the unit was]
+        if sname in self.cfg.get('shieldev', ()) and ev in ('SPELL_AURA_REMOVED_DOSE', 'SPELL_AURA_REMOVED') and not dst.startswith('Player-'):
+            left = 0
+            if ev == 'SPELL_AURA_REMOVED_DOSE':
+                try: left = int(r[-1])
+                except ValueError: left = None
+            c['shieldev'].append((t, sname, dst.rsplit('-', 1)[-1], left, self.npc_pos(c, dst, t)))
         # ---- debuffs on players, auras on NPCs, and debuffs going out raid-wide ('aura:' pulses)
         if ev.startswith('SPELL_AURA'):
             # an add fixating a player (cfg fixate): [player, on, off, the add's unit id], to tell several adds of one kind apart
@@ -1348,6 +1362,9 @@ class FailParser:
                 return
             if sname in self.cfg.get('stackev', ()) and ev in ('SPELL_AURA_APPLIED', 'SPELL_AURA_APPLIED_DOSE') and dst.startswith('Player-'):
                 c['stackev'].append((t, sname, dst))
+            dk = self.want('dtaken', sname, sid) if ev == 'SPELL_AURA_APPLIED' else None
+            if dk:   # stepped into it again: a new row (its ticks add to it)
+                row = [t, dst, 0.0]; c['dtaken'].setdefault(dk, []).append(row); c['dtOpen'][(dk, dst)] = row
             if ev == 'SPELL_AURA_APPLIED' and ('aura:' + sname) in self.cfg['pulses']:
                 self.pulse(c, 'aura:' + sname, t, dst, 0.0)
             name = self.want('auras', sname, sid)
@@ -1381,6 +1398,11 @@ class FailParser:
                 c['lasthit'][dst] = (t, sname)
                 h = self.want('hits', sname, sid)
                 if h: c['hits'].append((t, dst, h, amt, Parser.pos_at(c['track'].get(dst, []), t)))
+                dk = self.want('dtaken', sname, sid)
+                if dk and amt > 0:   # damage taken (cfg dtaken): added to the player's latest time in it, else a row of its own
+                    row = c['dtOpen'].get((dk, dst))
+                    if not row or t - row[0] > 30: row = [t, dst, 0.0]; c['dtaken'].setdefault(dk, []).append(row); c['dtOpen'][(dk, dst)] = row
+                    row[2] += amt
                 pk = self.want('pulses', sname, sid)
                 if pk and 'PERIODIC' not in ev: self.pulse(c, pk, t, dst, amt)
             return
@@ -1446,7 +1468,8 @@ class FailParser:
                 row[0] = round(row[0], 2)
             if out_s: out['snaps'] = out_s
         names = self.cfg.get('trails', ())
-        if names:   # [player, on, off, [[t, x, y], ...]] for each debuff in cfg trails (positions while it was up)
+        if names:   # [player, on, off, [[t, x, y(, facing)], ...]] for each debuff in cfg trails (positions while it was up)
+            face = self.cfg.get('trailFace', ())   # these trails also keep which way the player faced (radians, 2 decimals)
             rows = [(a[0], a[1], a[2], a[3]) for v in p['auras'].values() for a in v if a[0] in names] + \
                    [(a[0], a[1], a[2], a[3]) for a in p['open'].values() if a[0] in names]
             if 'Unnerving Fixation' in names: rows += [('Unnerving Fixation', g, on, off) for g, on, off, i in p['fixate']]
@@ -1456,7 +1479,9 @@ class FailParser:
                 pts, last = [], None
                 for q in p['track'].get(g, []):
                     if q[0] < on - 0.3 or q[0] > end + 0.3: continue
-                    if last is None or q[0] - last >= 0.25: pts.append([round(q[0], 1), round(q[1], 1), round(q[2], 1)]); last = q[0]
+                    if last is None or q[0] - last >= 0.25:
+                        pts.append([round(q[0], 1), round(q[1], 1), round(q[2], 1)] + ([round(q[3], 2)] if name in face and len(q) > 3 else []))
+                        last = q[0]
                 tr.setdefault(name, []).append([nm(g), r2(on), r2(off), pts])
             if tr: out['trails'] = {k: sorted(v, key=lambda x: x[1]) for k, v in tr.items()}
         return out
@@ -1503,6 +1528,10 @@ class FailParser:
                         'spawns': [[round(t, 2), s, i] for t, s, i in p['spawns']],
                         'fixate': [[nm(g), round(on, 2), r2(off), i] for g, on, off, i in p['fixate']],   # [player, on, off, add's unit id]
                         **({'drops': [[round(t, 2), s, q] for t, s, q in p['drops']]} if p['drops'] else {}),   # [time, name, [x, y]]
+                        # damage taken (cfg dtaken): {ability: [[time stepped in, player, damage incl. absorbed]]}, one row per time caught
+                        **({'dtaken': {k: [[round(t, 2), nm(g), round(a)] for t, g, a in v if a > 0] for k, v in p['dtaken'].items()}} if p['dtaken'] else {}),
+                        **({'shieldev': [[round(t, 2), s, i, n, q] for t, s, i, n, q in p['shieldev']]} if p['shieldev'] else {}),
+                        **({'breaks': [[round(t, 2), s, i, nm(g) if g else None] for t, s, i, g in p['breaks']]} if p['breaks'] else {}),
                         **self.extras(p, nm, stop),
                         # [time it died (or was last seen), unit id, name, where, 'died' / 'gone' (never died: reached its goal or still up)]
                         'adds': [[round(t, 2), i, s, q, how] for t, i, s, q, how in adds],
@@ -1800,7 +1829,9 @@ def site_files(root, with_data):
         for f in sorted(files):
             ext = os.path.splitext(f)[1].lower()
             if f.startswith('.') or is_groups_file(f) or not (ext in PAGE_EXT or (with_data and ext in DATA_EXT)): continue
-            out.append(os.path.relpath(os.path.join(d, f), root).replace(os.sep, '/'))
+            rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, '/')
+            if rel in POLL_FILES: continue
+            out.append(rel)
     return out
 
 def send_site(up, root, with_data):
@@ -1827,22 +1858,21 @@ def send_site(up, root, with_data):
 def backup_groups(up, root):
     """Copy the group picks saved on the boss pages (server) into the repo folder, so the repo stays a full backup."""
     n = 0
-    for team, _ in TEAMS:
-        for page, sets in group_files().items():
-          for s in sets:
-            rel = f'data/{team}/{TIER}/{page}/groups-{s}.json'
-            try: text = up.get_text(rel)
-            except (urllib.error.URLError, OSError): continue
-            if text is None: continue
-            full = os.path.join(root, rel)
-            try:
-                if os.path.exists(full) and open(full, encoding='utf-8').read() == text: continue
-                os.makedirs(os.path.dirname(full), exist_ok=True)
-                with open(full, 'w', encoding='utf-8') as fh: fh.write(text)
-                n += 1
-            except OSError as e:
-                print(f'[{stamp()}] Could not save the group picks backup {full}: {e}')
-    if n: print(f'[{stamp()}] Saved {n} group / flag file{"" if n == 1 else "s"} from the site into {root}.')
+    rels = list(POLL_FILES) + [f'data/{team}/{TIER}/{page}/groups-{s}.json' for team, _ in TEAMS
+                               for page, sets in group_files().items() for s in sets]
+    for rel in rels:
+        try: text = up.get_text(rel)
+        except (urllib.error.URLError, OSError): continue
+        if text is None: continue
+        full = os.path.join(root, rel)
+        try:
+            if os.path.exists(full) and open(full, encoding='utf-8').read() == text: continue
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'w', encoding='utf-8') as fh: fh.write(text)
+            n += 1
+        except OSError as e:
+            print(f'[{stamp()}] Could not save the group picks backup {full}: {e}')
+    if n: print(f'[{stamp()}] Saved {n} group / flag / poll file{"" if n == 1 else "s"} from the site into {root}.')
 
 
 # ---- the raid's NSRT note -> the site (Taylor 2026-11-11: "i want the uploader to watch for changes saved to my nsrt note, and

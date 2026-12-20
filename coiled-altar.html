@@ -21,9 +21,92 @@
 const contacts = (p, ability, gap = 2) => { const last = {}, out = [];
   hitsOf(p, ability).forEach(h => { if (last[h[1]] == null || h[0] - last[h[1]] > gap) out.push(h); last[h[1]] = h[0]; }); return out; };
 const severs = p => ['Sever', 'Soul Sever', 'Blighted Sever'].flatMap(s => contacts(p, s, 8).filter(h => !isTankIn(p, h[1])).map(h => ({t: h[0], n: h[1], s})));   // the DoT ticks count once
+// damage taken from the spinning axes (Axegrinder) and the altar's poison puddles (Noxious Ground, under the snake statues: Fangs of
+// the Coiled Altar), NOT Fangs of the Coiled Altar's raid-wide pulse (Taylor 2026-11-12). p.dtaken (from 2026-11-12): {ability:
+// [[time stepped in, player, damage incl. absorbed]]}, one row per time caught; older nights: their hits, ticks closer than DT_GAP =
+// one (puddles tick every 1 s; axes overlap, so only ticks within 0.3 s: checked against Nov 11, damage identical, times ~93% / ~97%)
+const DT = ['Axegrinder', 'Noxious Ground'], DT_GAP = {'Axegrinder': 0.3, 'Noxious Ground': 1.5};
+const dtRows = (p, k) => { if (p.dtaken) return p.dtaken[k] || [];
+  const out = [], last = {};
+  (p.hits || []).filter(h => h[2] === k).forEach(h => { const r = last[h[1]];
+    if (r && h[0] - r.e < DT_GAP[k]){ r.row[2] += h[3]; r.e = h[0]; return; }
+    const row = [h[0], h[1], h[3]]; out.push(row); last[h[1]] = {row, e: h[0]}; });
+  return out; };
+const dtCell = ([a, n]) => n ? `<td class="num" data-v="${Math.round(a)}">${big(a)} <span class="dim">×${n}</span></td>` : '<td class="num dim" data-v="0">–</td>';
+function dtTable(list){
+  const by = {};
+  list.forEach(p => DT.forEach((k, i) => dtRows(p, k).forEach(([t, n, a]) => { const r = by[n] = by[n] || DT.map(() => [0, 0]); r[i][0] += a; r[i][1]++; })));
+  const tot = r => r.reduce((a, x) => a + x[0], 0);
+  return {head: ['Player', ['Axegrinder', '', 'Damage taken from the spinning axes (shields included) × times caught by one'],
+                 ['Noxious Ground', '', "Damage taken standing in the poison puddles under the altar's snake statues (shields included) × times stepped in; not Fangs of the Coiled Altar's raid-wide pulse"],
+                 ['Total', '', 'Both together']].map((h, i) => i ? h : ['Player', 'l']),
+    rows: Object.entries(by).sort((x, y) => tot(y[1]) - tot(x[1])).map(([n, r]) => [P(n), ...r.map(dtCell), `<td class="num" data-v="${Math.round(tot(r))}">${big(tot(r))}</td>`])};
+}
+// ---- Spiteful Soulcoilers and Eternal Nightfall (Taylor 2026-11-12: "who pops the shield, who does the interrupt") ----
+// Spirit Shield (Mythic, 2 stacks): each stack lost (p.shieldev [t, aura, add unit id, stacks left, add's spot]) = a Gloombomb that went
+// off on the add: the carrier whose bomb ended within 0.6 s, nearest the add first, one per stack (Nov 11: every pop within 10.5 yd).
+// A stack lost as the add died isn't a pop.
+const soulcoilers = p => (p.spawns || []).filter(x => x[1] === 'Spiteful Soulcoiler').sort((a, b) => a[0] - b[0]);
+const addLabel = (p, u) => { const i = soulcoilers(p).findIndex(x => x[2] === u); return i < 0 ? 'An add' : 'Add ' + (i + 1); };
+function shieldPops(p){
+  if (p._sp) return p._sp;
+  const bombs = auras(p, 'Gloombomb').filter(a => a[2] != null), died = {}, used = new Set(), out = [];
+  (p.adds || []).forEach(a => { if (a[2] === 'Spiteful Soulcoiler') died[a[1]] = a[0]; });
+  (p.shieldev || []).filter(e => e[1] === 'Spirit Shield').forEach(([t, , u, left, pos]) => {
+    const c = bombs.filter(a => !used.has(a) && Math.abs(a[2] - t) < 0.6).map(a => [a, a[6] && pos ? dist(a[6], pos) : 99]).filter(x => x[1] <= 15 || !pos)
+      .sort((x, y) => x[1] - y[1])[0];
+    if (!c && died[u] != null && Math.abs(died[u] - t) < 1) return;   // went with the add
+    if (c) used.add(c[0]);
+    out.push({t, u, left, n: c ? c[0][0] : null, d: c && c[1] < 99 ? c[1] : null});
+  });
+  return (p._sp = out);
+}
+// each Eternal Nightfall: the Veil of Twilight (npc aura on Malacrass) broken before the cast lands (p.breaks: who broke it) = stopped;
+// else it went off, or the pull ended during the cast
+function nightfalls(p){
+  return kicksOf(p, ['Eternal Nightfall']).map(k => { const v = npcAuras(p, 'Veil of Twilight').find(x => Math.abs(x[3] - k[0]) < 1);
+    const b = (p.breaks || []).find(x => x[1] === 'Veil of Twilight' && v && x[0] >= v[3] - 0.5 && x[0] <= (v[4] != null ? v[4] : p.dur) + 0.5);
+    const end = v ? v[4] : null;
+    return {t: k[0], b: b ? b[0] : null, by: b ? b[3] : null, res: b ? 'broken' : end != null && end < p.dur - 0.5 ? 'off' : 'end', off: end}; });
+}
+// one pull: a timeline, a section per Spiritcackle (its adds) and per Eternal Nightfall
+function addTimeline(p){
+  const sp = soulcoilers(p), waves = [], secs = [];
+  sp.forEach(x => { const w = waves[waves.length - 1]; if (w && x[0] - w.t < 3) w.u.push(x[2]); else waves.push({t: x[0], u: [x[2]]}); });
+  const wails = kicksOf(p, ['Wail of Terror']), fearAt = auras(p, 'Wail of Terror');
+  waves.forEach((w, i) => { const rows = [];
+    shieldPops(p).filter(x => w.u.includes(x.u)).forEach(x => rows.push({t: x.t, r: [T(x.t), `<td class="l">${addLabel(p, x.u)}</td>`,
+      x.left ? '<td class="what">Spirit Shield: 1 stack left</td>' : '<td class="what good">Spirit Shield broken</td>', x.n ? `<td class="l">${pname(x.n)}'s Gloombomb</td>` : '<td class="l dim">–</td>']}));
+    wails.filter(k => w.u.includes(k[5])).forEach((k, j, all) => { const nx = all.find(z => z[5] === k[5] && z[0] > k[0]);
+      const feared = [...new Set(fearAt.filter(a => a[1] > k[0] + 0.5 && a[1] < (nx ? nx[0] : k[0] + 12)).map(a => a[0]))];
+      rows.push({t: k[0], r: [T(k[0]), `<td class="l">${addLabel(p, k[5])}</td>`,
+        k[3] === 'kicked' ? '<td class="what">Wail of Terror kicked</td>' : k[3] === 'missed' ? `<td class="what bad">Wail of Terror went off${feared.length ? ` (${feared.length} feared)` : ''}</td>` : '<td class="what dim">Wail of Terror stopped (no kick: a stun, or the add died)</td>',
+        k[3] === 'kicked' && k[4] ? `<td class="l">${pname(k[4])}</td>` : k[3] === 'missed' ? PS(feared) : '<td class="l dim">–</td>']}); });
+    npcAuras(p, 'Consumed by Resentment').filter(x => w.u.includes(x[2])).forEach(x => rows.push({t: x[3], r: [T(x[3]), `<td class="l">${addLabel(p, x[2])}</td>`, B('Reached full energy'), '<td class="l dim">–</td>']}));
+    (p.adds || []).filter(a => w.u.includes(a[1]) && a[4] === 'died').forEach(a => rows.push({t: a[0], r: [T(a[0]), `<td class="l">${addLabel(p, a[1])}</td>`, '<td class="what good">Killed</td>', '<td class="l dim">–</td>']}));
+    secs.push({t: w.t, head: `Spiritcackle ${i + 1} · ${w.u.map(u => addLabel(p, u)).join(' and ')} at ${mss(w.t)}`, rows}); });
+  nightfalls(p).forEach(e => secs.push({t: e.t, head: `Eternal Nightfall · Malacrass's Veil of Twilight at ${mss(e.t)}`, rows: [{t: e.b != null ? e.b : e.off != null ? e.off : e.t, r: [
+    T(e.b != null ? e.b : e.off != null ? e.off : e.t), '<td class="l">Malacrass</td>',
+    e.res === 'broken' ? '<td class="what good">Veil of Twilight broken: Eternal Nightfall stopped</td>' : e.res === 'off' ? B('Eternal Nightfall went off: the Veil held') : '<td class="what dim">The pull ended during the cast</td>',
+    e.res === 'broken' && e.by ? `<td class="l">${pname(e.by)} (last hit)</td>` : '<td class="l dim">–</td>']}]}));
+  const out = [];
+  secs.sort((a, b) => a.t - b.t).forEach(x => { out.push(x.head); x.rows.sort((a, b) => a.t - b.t).forEach(r => out.push(r.r)); });
+  return {head: [['Time', '', 'When it happened (a Wail of Terror: when its cast started)'], ['Who', 'l', 'Which add (numbered as they spawned) or boss'], ['What', 'l'],
+    ['By', 'l', "Whose Gloombomb took the shield stack, who kicked, who was feared, who landed the hit that broke the Veil"]], rows: out};
+}
 const fangs = p => auras(p, 'Venomfang').map(a => ({n: a[0], t: a[1], s: (a[2] != null ? a[2] : p.dur) - a[1],
   by: (p.dispels.find(d => d[2] === a[0] && d[3] === 'Venomfang' && Math.abs(d[0] - (a[2] || 0)) < 0.4) || [])[1] || null}));
 const clipped = p => hitsOf(p, 'Gloombomb').filter(h => !hadAura(p, h[1], 'Gloombomb', h[0], 1));
+// whose Gloombomb hit them (Taylor 2026-11-12: "<player>'s gloombomb" instead of "someone's"): the bombs go off together, so each hit
+// goes to the carrier whose bomb ended nearest it; a player hit by two bombs at once (bombs stacked on an add) names the two nearest
+// (Nov 11: every clipped player within 14.4 yd of a carrier)
+function bombOwners(p, h){
+  const bombs = auras(p, 'Gloombomb').filter(a => a[2] != null && Math.abs(a[2] - h[0]) < 1 && a[0] !== h[1]);
+  const n = Math.max(1, (p.hits || []).filter(x => x[2] === 'Gloombomb' && x[1] === h[1] && Math.abs(x[0] - h[0]) < 1).length);
+  if (!h[4]) return bombs.length === 1 ? [bombs[0][0]] : [];
+  return bombs.filter(a => a[6]).map(a => [a[0], dist(a[6], h[4])]).sort((x, y) => x[1] - y[1]).slice(0, n).map(x => x[0]);
+}
+const owned = list => list.length ? list.map(pname).join(' and ') + "'s Gloombomb" + (list.length > 1 ? 's' : '') : "someone's Gloombomb";
 const initial = n => n ? [...n][0].toUpperCase() : '';
 const nameTip = n => `<b style="color:${color(n)}">${esc(n)}</b>`;
 const setsOf = (list, fn, label) => { const ks = new Set(); list.forEach(p => fn(p).forEach(k => ks.add(k)));
@@ -34,9 +117,11 @@ const posFromTrail = (tr, t) => { if (!tr || !tr[3].length) return null; let b =
 // ======== Orbs: Coalesced Venom (green) and Virulent Mutation (purple, Mythic) ========
 // p.orbs [seen, kind, unit id, x, y, gone]: every globule where it appeared (from 2026-11-11 on; older nights: p.drops, green only).
 // A set = the orbs and frontals from one Toxic Deluge to the next. Carriers: Volatile Venom (green) / Mutagenic Venom (purple):
-// picking one up = the nearest globule of that colour to where they stood; it drops where the debuff ends. A frontal (Sever /
-// Blighted Sever) destroys the globules in its cone, one Venom Rupture stack each (p.stackev: the exact count the log shows).
-// Explosion: a purple globule touching another globule, or a purple carrier walking into one.
+// a pickup = the debuff going on (a purple turning green on the same player = the same orb); the orb taken = the nearest globule
+// of that colour to where they stood; their drop = the globule appearing when the debuff ends. A frontal (Sever / Blighted Sever)
+// clears the globules in its cone unless a later pickup proves one was still there; p.stackev gives the count the log shows.
+// Explosion = Venom Rupture stacks outside a frontal (not at Zul'jan's fall) or purple orbs left at a Toxic Deluge; geometry
+// (orbs touching, a purple carrier walking into one) only counts when the log shows a 15+ jump, which Mythic never has.
 const ORB = {cv: {label: 'Green orb', name: 'Coalesced Venom', color: '#7fd36b', r: 3, carrier: 'Volatile Venom', cr: 5, pick: 'green'},
              vm: {label: 'Purple orb', name: 'Virulent Mutation', color: '#c77dff', r: 6, carrier: 'Mutagenic Venom', cr: 6, pick: 'purple'}};   // 6 yd since the Oct 13 hotfix (was 8)
 const FRONTAL = {'Sever': {len: 35, deg: 60}, 'Blighted Sever': {len: 45, deg: 60}, 'Soul Sever': {len: 45, deg: 60}};
@@ -61,17 +146,36 @@ function orbSim(p){
   if (!p.orbs) orbs = (p.drops || []).filter(d => d[1] === 'Coalesced Venom').map(d => ({t: d[0], kind: 'cv', pos: d[2]}));
   if (!p.orbs && !p.drops) orbs = auras(p, 'Volatile Venom').filter(a => a[2] != null && a[6]).map(a => ({t: a[2], kind: 'cv', pos: a[6]}));   // oldest nights
   orbs.forEach(o => { o.set = setAt(o.t); });
-  const carriers = Object.keys(ORB).flatMap(kind => auras(p, ORB[kind].carrier).map(a => ({kind, n: a[0], on: a[1], off: a[2], pos0: a[5], pos1: a[6]})));
+  // every pickup (the carrier debuff going on), judged by itself: a debuff can end early (Mythic: a purple turning green) and drop
+  // no orb (Taylor 2026-11-11: "i hit a purple orb and site isnt showing it")
+  const carriers = Object.keys(ORB).flatMap(kind => auras(p, ORB[kind].carrier).map(a => ({kind, n: a[0], on: a[1], off: a[2], pos0: a[5], pos1: a[6],
+    ok: mayPick(p, a[0], kind), set: orbSetAt(p, a[1])})));
+  // a purple carrier's debuff turning green (Volatile Venom on the same player the moment Mutagenic Venom ends) isn't a new pickup:
+  // it isn't judged against the green list
+  carriers.forEach(c => { if (c.kind === 'cv' && carriers.some(v => v.kind === 'vm' && v.n === c.n && v.off != null && Math.abs(v.off - c.on) < 0.3)){ c.converted = true; c.ok = true; } });
   carriers.forEach(c => { if (c.off == null) return;   // the globule a carrier dropped: one that appeared when their debuff ended
     const o = orbs.filter(o => !o.by && Math.abs(o.t - c.off) < 0.35).sort((a, b) => Math.abs(a.t - c.off) - Math.abs(b.t - c.off))[0];
-    if (o){ o.by = c.n; o.carried = c.kind; o.ok = mayPick(p, c.n, c.kind); } });
+    if (o){ o.by = c.n; o.carried = c.kind; o.ok = c.ok; c.dropped = o; } });
+  // proof an orb was still on the ground at some time: a later pickup at its spot (the nearest orb of that colour to where the
+  // carrier stood when their debuff went on) -> survived.get(orb) = that pickup's time
+  const survived = new Map();
+  carriers.forEach(c => { if (!c.pos0) return;
+    const o = orbs.filter(x => x.kind === c.kind && x.t < c.on - 0.2 && dist(x.pos, c.pos0) < ORB[c.kind].r + 4).sort((a, b) => dist(a.pos, c.pos0) - dist(b.pos, c.pos0))[0];
+    if (o) survived.set(o, Math.max(survived.get(o) || 0, c.on)); });
   const ev = [...orbs.map(o => ({t: o.t, k: 'orb', o})), ...carriers.map(c => ({t: c.on, k: 'pick', c})),
     ...(p.cones || []).filter(c => c[1] !== 'Soul Sever').map(c => ({t: c[0], k: 'cone', c})),
     ...(p.stackev || []).filter(s => s[1] === 'Venom Rupture' && !(p.cones || []).some(c => Math.abs(c[0] - s[0]) < 0.4)).map(s => ({t: s[0], k: 'jump', s}))]
     .sort((a, b) => a.t - b.t || (a.k === 'orb' ? -1 : 1));
   const alive = [], gone = (o, t, how) => { o.gone = t; o.how = how; alive.splice(alive.indexOf(o), 1); };
   const frontals = [], booms = [];
-  const boom = (t, pos, os, names, why) => { booms.push({t, pos, names: [...new Set(names.filter(Boolean))], why, set: setAt(t)}); os.forEach(o => alive.includes(o) && gone(o, t, 'exploded')); };
+  // an explosion only counts when the log shows it: everyone gets 15+ Venom Rupture stacks at once (each exploded globule = 20);
+  // the geometry (orbs overlapping, a purple carrier walking into one) only says where and who (Taylor's first Mythic pull, Nov 11:
+  // 4 drawn, none real)
+  const blast = t => (p.stackev || []).find(s => s[1] === 'Venom Rupture' && s[2] >= 15 && Math.abs(s[0] - t) < 2);
+  const boom = (t, pos, os, names, why) => { const L = blast(t); if (!L) return;
+    const had = booms.find(b => Math.abs(b.t - L[0]) < 2);
+    if (had){ if (!had.pos){ had.pos = pos; had.names = [...new Set(names.filter(Boolean))]; had.why = why; os.forEach(o => alive.includes(o) && gone(o, t, 'exploded')); } return; }
+    booms.push({t, pos, names: [...new Set(names.filter(Boolean))], why, set: setAt(t), log: L[2]}); os.forEach(o => alive.includes(o) && gone(o, t, 'exploded')); };
   ev.forEach(e => {
     if (e.k === 'orb'){ const o = e.o;
       const touch = alive.filter(a => (a.kind === 'vm' || o.kind === 'vm') && dist(a.pos, o.pos) < ORB[a.kind].r + ORB[o.kind].r);
@@ -87,18 +191,39 @@ function orbSim(p){
           if (hit.length) boom(q[0], hit[0].pos, hit, [c.n], 'carrier'); });
       }
     } else if (e.k === 'cone'){ const F = frontalOf(p, e.c); F.set = setAt(F.t);
-      const inCone = alive.filter(a => dist(a.pos, F.pos) <= F.len + ORB[a.kind].r && angDiff(Math.atan2(a.pos[1] - F.pos[1], a.pos[0] - F.pos[0]), F.dir) <= F.deg * Math.PI / 360);
+      let inCone = alive.filter(a => dist(a.pos, F.pos) <= F.len + ORB[a.kind].r && angDiff(Math.atan2(a.pos[1] - F.pos[1], a.pos[0] - F.pos[0]), F.dir) <= F.deg * Math.PI / 360);
+      // an orb in the cone is cleared unless the log proves it was still there afterwards (someone picked it up later: survived).
+      // Only those stay down; when the log's count says fewer were destroyed but nothing shows which, nothing is guessed (Taylor
+      // 2026-11-11: an orb inside a frontal shown red "why is that red if its in a frontal")
+      inCone = inCone.filter(a => !((survived.get(a) || 0) > F.t + 0.5));
       F.hits = {cv: inCone.filter(a => a.kind === 'cv').length, vm: inCone.filter(a => a.kind === 'vm').length};
-      if (F.log && F.log < F.hits.cv + F.hits.vm) F.hits.cv = Math.max(0, Math.min(F.hits.cv, F.log - F.hits.vm));   // the log's count wins
+      // the count shown follows the log (one Venom Rupture stack per orb destroyed; no stacks = none)
+      if (p.stackev && F.log < F.hits.cv + F.hits.vm){ const over = F.hits.cv + F.hits.vm - F.log, c = Math.min(over, F.hits.cv); F.hits.cv -= c; F.hits.vm -= over - c; }
       F.bad = F.hits.cv > FRONT_MAX.cv || F.hits.vm > FRONT_MAX.vm;
       inCone.forEach(a => { a.frontal = F; gone(a, F.t, 'destroyed by ' + F.name); }); frontals.push(F);
-    } else if (e.k === 'jump'){   // stacks gained with no frontal: 15+ at once = an explosion; fewer = the globules left when Zul'jan fell
-      if (e.s[2] >= 15){ if (!booms.some(b => Math.abs(b.t - e.t) < 1.5)) booms.push({t: e.t, pos: null, names: [], why: 'log', set: setAt(e.t), log: e.s[2]});
-        else booms.filter(b => Math.abs(b.t - e.t) < 1.5).forEach(b => { b.log = e.s[2]; }); }
-      else alive.slice().forEach(a => gone(a, e.t, 'popped when the phase ended'));
+    } else if (e.k === 'jump'){
+      // Venom Rupture stacks gained with no frontal (Mythic, checked on Taylor's first night, Nov 11: every one of these was +1 to +3
+      // stacks and the raid died to Venom Rupture within 3 s; the "20 Venom Ruptures" in the spell text never shows as 20 stacks).
+      // When Zul'jan falls (P1 ends: Dreadmarch within 25 s, no more Toxic Deluge) the globules left pop: not an explosion.
+      const t = e.t, D = castsOf(p, 'Dreadmarch'), TD = castsOf(p, 'Toxic Deluge');
+      if (D.some(d => d > t && d - t < 25) && !TD.some(d => d > t && d - t < 25)){ alive.slice().forEach(a => gone(a, t, 'popped when the phase ended')); return; }
+      const killed0 = p.deaths.filter(d => d[0] >= t - 0.5 && d[0] <= t + 3 && d[2] === 'Venom Rupture').length;
+      // on a Toxic Deluge: the purple orbs still on the ground blew up (they must be cleared before the next one; Nov 11: pull 2 0:45,
+      // pull 7 1:27 had nobody carrying and a purple orb left over). An X on each, named after whoever dropped it
+      const left = TD.some(d => Math.abs(d - t) < 1.5) ? alive.filter(a => a.kind === 'vm' && a.t < t - 0.5) : [];
+      if (left.length){ left.forEach((o, i) => booms.push({t, pos: o.pos, names: o.by ? [o.by] : [], why: 'deluge', set: o.set, log: e.s[2], killed: i ? 0 : killed0}));
+        left.forEach(o => gone(o, t, 'exploded: not cleared before Toxic Deluge')); return; }
+      const drop = orbs.find(o => o.by && Math.abs(o.t - t) < 0.6);
+      const active = k => carriers.filter(c => c.kind === k && c.on <= t + 0.3 && (c.off == null || c.off >= t - 0.3));
+      const carr = active('vm').length ? active('vm') : drop ? [] : active('cv');   // no purple carrier or drop: a green carrier then
+      const cpos = c => posFromTrail(trailOf(p, ORB[c.kind].carrier, c.n, c.on), t) || c.pos1 || c.pos0;
+      const pos = drop ? drop.pos : carr.length ? cpos(carr[0]) : null;
+      const killed = p.deaths.filter(d => d[0] >= t - 0.5 && d[0] <= t + 3 && d[2] === 'Venom Rupture').length;
+      booms.push({t, pos, names: [...new Set([drop && drop.by, ...carr.map(c => c.n)].filter(Boolean))], why: 'log', set: setAt(t), log: e.s[2], killed});
+      if (pos) alive.filter(a => dist(a.pos, pos) < ORB.vm.r + ORB[a.kind].r).forEach(a => gone(a, t, 'exploded'));
     }
   });
-  return (p._orb = {orbs, frontals, booms});
+  return (p._orb = {orbs, frontals, booms, carriers});
 }
 // a set's key = phase * 10 + its number in that phase (P1 set 2 = 12, P3 set 1 = 31): P3 starts with Soulbinding (the intermission)
 function orbSetAt(p, t){
@@ -106,29 +231,63 @@ function orbSetAt(p, t){
   return (p3 ? 30 : 10) + Math.max(1, ds.filter(d => d <= t + 0.5).length);
 }
 // set 10 = "P1": where the P1 spots are placed before any pull (every P1 set shares them); 31, 32... = P3 sets, each its own spots
-const orbSetLabel = k => k === 10 ? 'P1' : `P${Math.floor(k / 10)} set ${k % 10}`;
+const orbSetLabel = k => k === 10 ? 'P1' : k === 19 ? 'P1 all sets' : `P${Math.floor(k / 10)} set ${k % 10}`;
 // P3 sets that have spots: saved ones, plus the unsaved ones while an admin edits
 const spotP3Sets = () => [...new Set([...Object.keys(spotsNow(16)), ...Object.keys(editingSpots() ? SPOTS.draft : {})].map(k => (k.match(/^s(3\d):/) || [])[1]).filter(Boolean).map(Number))];
 const orbSets = p => { const S = orbSim(p); return [...new Set([...S.orbs.map(o => o.set), ...S.frontals.map(f => f.set)])]; };
 const fate = o => o.how ? `<br>${esc(o.how)}${o.pickedBy ? ' by ' + nameTip(o.pickedBy) : ''} at ${mss(o.gone)}` : '';
-function orbMarks(p, set){
+// "P1 all sets" (key 19): every P1 set at once, each in its own colour (Taylor 2026-11-11)
+const SET_COLORS = ['#4fc3f7', '#ffb74d', '#f06292', '#aed581', '#ba68c8', '#fff176', '#4db6ac', '#e57373', '#90a4ae'];
+const P1_ALL = 19;
+const p1Sets = p => { const S = orbSim(p); return [...new Set([...S.orbs.map(o => o.set), ...S.frontals.map(f => f.set)])].filter(k => k > 10 && k < P1_ALL).sort((a, b) => a - b); };
+// a dropped orb a frontal of its set landed after and didn't destroy, that nobody picked up again: missed by the frontals (red fill)
+// a dropped orb no frontal cleared (Taylor 2026-11-11: "orb drops that dont get cleared by a frontal should be red"): not destroyed by
+// a frontal and not picked up again; it exploded, popped when Zul'jan fell, or was still down when a frontal of its set landed or
+// the next Toxic Deluge came. One still down when the pull ended, before either came, isn't counted (the wipe came first)
+const missedByFrontal = (S, o, p) => { if (!o.by || o.how === 'picked up' || /^destroyed/.test(o.how || '')) return false;
+  if (o.gone != null) return true;   // exploded or popped at the phase change
+  return S.frontals.some(F => F.set === o.set && F.t > o.t) || castsOf(p, 'Toxic Deluge').some(d => d > o.t + 0.5); };
+// ---- where the bosses were (Taylor 2026-11-12: "show boss positions, where relevant"): a frontal's caster exactly where it stood (the
+// cone's tip); else p.btrack {boss: [[t, x, y]...]} (about once a second, within 2 s). Drawn as a gold square with the initial. ----
+const BOSS_INI = {"Zul'jan": 'Z', 'Malacrass': 'M'}, CASTER = {'Sever': "Zul'jan", 'Blighted Sever': "Zul'jan", 'Soul Sever': 'Malacrass'};
+function bossPos(p, b, t){ let best = null; ((p.btrack || {})[b] || []).forEach(q => { if (!best || Math.abs(q[0] - t) < Math.abs(best[0] - t)) best = q; });
+  return best && Math.abs(best[0] - t) <= 2 ? [best[1], best[2]] : null; }
+const bossMark = (b, pos, t, why, extra) => Object.assign({mark: 'boss', pos, t, letter: BOSS_INI[b] || b[0], tip: `<b>${esc(b)}</b>${why ? ' ' + why : ''}`}, extra || {});
+const bossesAt = (p, t, why, extra) => Object.keys(p.btrack || {}).map(b => { const q = bossPos(p, b, t); return q ? bossMark(b, q, t, why, extra) : null; }).filter(Boolean);
+const casterMark = (F, extra) => bossMark(CASTER[F.name] || "Zul'jan", F.pos, F.t, `casting ${esc(F.name)}`, extra);
+const KEY_BOSS = `<svg width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="1.5" width="11" height="11" rx="2" fill="#1a1012" stroke="#f0b44c" stroke-width="1.6"/><text x="7" y="10" text-anchor="middle" font-size="8" font-weight="800" fill="#f0b44c">Z</text></svg>`;
+const KEY_BOSS_ITEM = `<span title="Where the boss stood: for a frontal, where its caster was when it landed">${KEY_BOSS}Zul'jan (Z) / Malacrass (M)</span>`;
+function orbMarks(p, set, tint){
+  if (set === P1_ALL) return p1Sets(p).flatMap(k => orbMarks(p, k, SET_COLORS[(k - 11) % SET_COLORS.length]).map(m => Object.assign(m, {tip: m.tip ? `<b>${orbSetLabel(k)}</b> · ${m.tip}` : m.tip})));
   const S = orbSim(p), out = [];
-  S.frontals.filter(F => F.set === set).forEach(F => out.push({mark: 'cone', pos: F.pos, dir: F.dir, len: F.len, deg: F.deg, t: F.t, color: F.bad ? '#ff5a4a' : '#d8d2cf',
+  S.frontals.filter(F => F.set === set).forEach(F => out.push(casterMark(F)));   // Zul'jan where each frontal came from
+  S.frontals.filter(F => F.set === set).forEach(F => out.push({mark: 'cone', pos: F.pos, dir: F.dir, len: F.len, deg: F.deg, t: F.t, color: F.bad ? '#ff5a4a' : tint || '#d8d2cf',
     tip: `<b>${esc(F.name)}</b>${F.tanks.length ? ' on ' + F.tanks.map(nameTip).join(', ') : ''}<br>Hit ${F.hits.cv} green, ${F.hits.vm} purple${F.log ? ` (the log: ${F.log} destroyed)` : ''}`}));
+  S.carriers.filter(c => c.set === set && !c.dropped && (c.pos1 || c.pos0)).forEach(c => { const K = ORB[c.kind];
+    out.push({mark: 'orb', kind: c.kind, dropped: false, pos: c.pos1 || c.pos0, r: K.r, color: tint || K.color, letter: initial(c.n), lc: c.ok ? color(c.n) : '#ff5a4a', t: c.off != null ? c.off : c.on,
+      tip: `${nameTip(c.n)} carried a ${K.label.toLowerCase()} (${mss(c.on)}–${c.off != null ? mss(c.off) : 'end'}), no orb dropped${c.ok ? '' : ` <b style="color:var(--crit)">(not assigned ${K.pick})</b>`}`}); });
   S.orbs.filter(o => o.set === set).forEach(o => { const K = ORB[o.kind];
-    out.push({mark: 'orb', kind: o.kind, dropped: !!o.by, pos: o.pos, r: K.r, color: K.color, letter: initial(o.by), lc: o.by ? (o.ok ? color(o.by) : '#ff5a4a') : null, t: o.t,
-      tip: o.by ? `${nameTip(o.by)} dropped a ${K.label.toLowerCase()} here${o.ok ? '' : ` <b style="color:var(--crit)">(not on the ${ORB[o.carried].pick} list)</b>`}${fate(o)}`
+    // an orb someone picked up again (re-carried, Toxic Deluge spawns too) is greyed out: only where each orb ended up stands out
+    const miss = missedByFrontal(S, o, p);
+    out.push({mark: 'orb', kind: o.kind, dropped: !!o.by, faded: o.how === 'picked up', missed: miss, pos: o.pos, r: K.r, color: tint || K.color, letter: initial(o.by), lc: o.by ? (o.ok ? color(o.by) : '#ff5a4a') : null, t: o.t,
+      tip: o.by ? `${nameTip(o.by)} dropped a ${K.label.toLowerCase()} here${o.ok ? '' : ` <b style="color:var(--crit)">(not assigned ${ORB[o.carried].pick})</b>`}${miss ? ' <b style="color:var(--crit)">· not cleared by a frontal</b>' : ''}${fate(o)}`
                 : `${K.label} from Toxic Deluge${fate(o)}`}); });
   S.booms.filter(b => b.set === set && b.pos).forEach(b => out.push({mark: 'cross', pos: b.pos, t: b.t, color: '#ff5a4a',
-    tip: `<b>Orbs exploded</b>${b.names.length ? '<br>' + b.names.map(nameTip).join(', ') : ''}${b.log ? `<br>the log: ${b.log} Venom Rupture stacks` : ''}`}));
+    tip: `<b>${b.why === 'deluge' ? 'Purple orb not cleared before Toxic Deluge: exploded' : 'Orbs exploded'}</b>${b.names.length ? '<br>' + b.names.map(nameTip).join(', ') : ''}${b.killed ? `<br>${b.killed} killed by Venom Rupture` : ''}`}));
   return out;
 }
+const ORB_FAIL_TIP = w => /^Took a/.test(w) ? "Picked up an orb of a colour they aren't assigned (the assignments come from the NSRT note or Edit orb pickers)"
+  : /not cleared/.test(w) ? 'Purple orbs still on the ground when the next Toxic Deluge came: they explode on the raid'
+  : /exploded/.test(w) ? 'Venom Rupture hit the raid outside a frontal and players died to it: an orb touched a purple one, or a purple carrier walked into an orb'
+  : / in P\d soak \d$/.test(w) ? 'An orb was still on the ground inside the Guillotine soak (9 yd of the target) when the axe landed: soakers stack onto it'
+  : /hit \d+ green/.test(w) ? `Each orb a frontal destroys gives the raid a Venom Rupture stack: the plan is at most ${FRONT_MAX.cv} green and ${FRONT_MAX.vm} purple per frontal` : '';
 // what went wrong with the orbs in one pull: [{t, set, what, who: [names], cls}]
 function orbFails(p){
   const S = orbSim(p), out = [];
   S.frontals.filter(F => F.bad).forEach(F => out.push({t: F.t, set: F.set, what: `${F.name} hit ${F.hits.cv} green, ${F.hits.vm} purple`, who: F.tanks}));
-  S.orbs.filter(o => o.by && !o.ok).forEach(o => out.push({t: o.t, set: o.set, what: `Carried a ${ORB[o.carried].pick} orb (not on the list)`, who: [o.by]}));
-  S.booms.forEach(b => out.push({t: b.t, set: b.set, what: b.pos ? 'Orbs exploded' : `Orbs exploded (${b.log} Venom Rupture stacks)`, who: b.names}));
+  S.carriers.filter(c => !c.ok).forEach(c => out.push({t: c.on, set: c.set, what: `Took a ${ORB[c.kind].pick} orb (not assigned ${ORB[c.kind].pick})`, who: [c.n]}));
+  guillotines(p).forEach(g => g.orbs.forEach(({o}) => out.push({t: g.t, set: o.set, what: `${ORB[o.kind].label} in ${g.label}`, who: o.by ? [o.by] : []})));
+  S.booms.forEach(b => out.push({t: b.t, set: b.set, what: `${b.why === 'deluge' ? 'Purple orb not cleared before Toxic Deluge exploded' : 'Orbs exploded'}${b.killed ? ` (${b.killed} killed by Venom Rupture)` : ''}`, who: b.names}));
   return out.sort((a, b) => a.t - b.t);
 }
 
@@ -136,8 +295,10 @@ function orbFails(p){
 // the soak groups (Taylor 2026-11-11); the target is on the axe and doesn't count as missing
 const G1 = ['Calexanich', 'Daragnos', 'Kiirelan', 'Monostereo', 'Yuña', 'Sighhigh', 'Sueldh', 'Waynegry'];   // the NSRT note, 2026-11-11
 const G2 = ['Aktapewpew', 'Spellrift', 'Jeckw', 'Tayluor', 'Skwup', 'Roychi', 'Zynzii', 'Shènròn'];
-const GUIL = {'Guillotine': {phase: 'P1', groups: [G1, G2], target: '#1283485', hit: 'Guillotine soak', snap: '#1283594'},
-              'Grim Guillotine': {phase: 'P3', groups: [G1, G2, G2], target: '#1299266', hit: 'Grim Guillotine soak', snap: '#1299296'}};
+// debuff: the axe's own debuff on everyone it hit, the target too (1307425 / 1307652: more damage from the next axe of that kind,
+// ~85-100 s on Mythic, so still up at the next soak); someone who has it can't soak (Taylor 2026-11-11)
+const GUIL = {'Guillotine': {phase: 'P1', groups: [G1, G2], target: '#1283485', hit: 'Guillotine soak', snap: '#1283594', debuff: '#1307425'},
+              'Grim Guillotine': {phase: 'P3', groups: [G1, G2, G2], target: '#1299266', hit: 'Grim Guillotine soak', snap: '#1299296', debuff: '#1307652'}};
 const GUIL_R = 9;
 // the Mythic plan: each soak's key (as guillotines() numbers them), label and group
 const G3 = ['Aktapewpew', 'Jeckw', 'Skwup', 'Spellrift', 'Tayluor', 'Integralgrip', 'Phurry', 'Snakespeare'];
@@ -145,40 +306,94 @@ const GUIL_DEF = [[11, 'P1 soak 1', G1], [12, 'P1 soak 2', G2], [31, 'P3 soak 1'
 // the groups in force: saved ones (Edit soak groups, or the uploader reading the NSRT note) for that moment, else the defaults
 const soakGroups = (utcMs, diff) => { const g = groupsAt(GROUPS.soaks, utcMs, diff) || {}; return GUIL_DEF.map(P0 => Object.assign({}, P0, {group: g[P0.key] || P0.group})); };
 const GUIL_PLAN_NOW = () => soakGroups(Date.now(), 16);
-const GUIL_TXT = {target: 'Targeted', soaked: 'Soaked', extra: 'Soaked (not in this group)', missed: 'Missed the soak', dead: 'Dead before it landed', absent: 'Not in the raid'};
-const GUIL_CLS = {target: '', soaked: 'good', extra: 'bad', missed: 'bad', dead: 'dim', absent: 'dim'};
+const GUIL_TIP = {debuffed: "They still had the debuff from an earlier axe of this kind (it lasts ~85-100 s), so they couldn't soak this one: not a miss",
+  target: 'The axe was on them; the target always takes their share', soaked: 'Hit by the axe: they took their share', missed: "Assigned, alive, not debuffed, and the axe didn't hit them",
+  dead: "They died before the axe landed, so they couldn't soak (not counted in Missed)", absent: 'Not in this pull'};
+const GUIL_TXT = {debuffed: "Couldn't soak: debuffed", target: 'Soaked (targeted)', soaked: 'Soaked', extra: 'Soaked (not in this group)', missed: 'Missed the soak', dead: 'Missed the soak (dead)', absent: 'Not in the raid'};
+const GUIL_CLS = {debuffed: 'meh', target: 'good', soaked: 'good', extra: 'bad', missed: 'bad', dead: 'meh', absent: 'dim'};
+// fill-ins (Taylor 2026-11-11: "progenesis is filling in for yuna ... account for that"): someone in a soak group who isn't in the
+// pull is replaced, for that pull, by someone in the pull who's in no soak group. Paired like Twin Fangs: first by evidence (a
+// player in no group hit by the axe of a group that's missing someone), then if exactly one of each is left, then by role (only
+// when one candidate has the missing player's role). Returns {fill-in: who they replaced}.
+function soakFillIns(p, plan, soaks){
+  if (!p.specs) return {};
+  const here = new Set(Object.keys(p.specs)), listed = new Set(plan.flatMap(P0 => P0.group));
+  const absent = [...listed].filter(n => !here.has(n)), extra = [...here].filter(n => !listed.has(n)), map = {};
+  if (!absent.length || !extra.length) return map;
+  const used = () => new Set(Object.values(map));
+  soaks.forEach(g => { const P0 = plan.find(x => x.key === g.key); if (!P0) return;
+    g.hit.forEach(h => { if (!extra.includes(h) || map[h] || h === g.target) return;
+      const a = P0.group.find(n => absent.includes(n) && !used().has(n)); if (a) map[h] = a; }); });
+  let A = absent.filter(n => !used().has(n)), E = extra.filter(n => !map[n]);
+  if (A.length === 1 && E.length === 1){ map[E[0]] = A[0]; return map; }
+  const role = n => p.specs[n] != null ? (TANK_SPECS.has(p.specs[n]) ? 'Tank' : HEAL_SPECS.has(p.specs[n]) ? 'Healer' : ((ROSTER.find(r => r[0] === n) || [])[2] || 'DPS')) : ((ROSTER.find(r => r[0] === n) || [])[2] || null);
+  A.forEach(n => { const c = E.filter(x => !map[x] && role(x) && role(x) === role(n)); if (c.length === 1) map[c[0]] = n; });
+  return map;
+}
 function guillotines(p){
   if (p._guil) return p._guil;
-  const out = [];
+  // first each soak's landing, target and who the axe hit; then (Mythic) the groups, with fill-ins in place of missing players
+  const raw = [];
   Object.entries(GUIL).forEach(([cast, G]) => castsOf(p, cast).forEach((c, i) => {
     const key = (G.phase === 'P1' ? 10 : 30) + i + 1, tgt = auras(p, G.target).find(a => Math.abs(a[1] - c) < 1.5);
     const snap = (p.snaps || []).find(s => s[1] === G.snap && s[0] >= c && s[0] - c < 10);
     const land = snap ? snap[0] : tgt && tgt[2] != null ? tgt[2] : c + 5;
     const hit = [...new Set(hitsOf(p, G.hit).filter(h => Math.abs(h[0] - land) < 2).map(h => h[1]))];
+    raw.push({key, label: `${G.phase} soak ${i + 1}`, cast, G, i, t: land, target: tgt ? tgt[0] : null, tgt, snap, hit});
+  }));
+  const plan = p.diff === 16 ? soakGroups(pullUtc(p), 16) : null;
+  const fill = plan ? soakFillIns(p, plan, raw) : {}, sub = Object.fromEntries(Object.entries(fill).map(([f, n]) => [n, f]));
+  p._fill = fill;
+  const out = raw.map(({key, label, cast, G, i, t: land, target, tgt, snap, hit}) => {
     // the soak groups are the Mythic plan; other difficulties show who soaked, nobody "missed"
-    const planned = p.diff === 16 ? (soakGroups(pullUtc(p), p.diff).find(x => x.key === key) || {}).group : null;
-    const group = p.diff === 16 ? planned || G.groups[i] || [] : hit, target = tgt ? tgt[0] : null;
+    const planned = plan ? (plan.find(x => x.key === key) || {}).group : null;
+    const group = p.diff === 16 ? (planned || G.groups[i] || []).map(n => sub[n] || n) : hit;
     const dead = n => p.deaths.some(d => d[1] === n && d[0] < land);
-    const missed = p.diff !== 16 ? [] : group.filter(n => n !== target && !hit.includes(n) && !dead(n) && (p.specs ? p.specs[n] != null : true));
+    const deb = n => auras(p, G.debuff).find(a => a[0] === n && a[1] < land - 1 && (a[2] == null || a[2] >= land - 0.5));
+    const missed = p.diff !== 16 ? [] : group.filter(n => n !== target && !hit.includes(n) && !dead(n) && (p.specs ? p.specs[n] != null : true) && !deb(n));
     const sp = snap ? snap[2] : {}, tpos = (snap && target && sp[target]) || (tgt && tgt[6]) || null;
     // one row per soaker of this soak only (Taylor: "just have rows for each soaking player"): Mythic = the soak's group members
-    // in the raid (not the target, who is in the heading); other difficulties = whoever the axe hit
-    const status = n => hit.includes(n) ? 'soaked' : dead(n) ? 'dead' : p.specs && p.specs[n] == null ? 'absent' : 'missed';
+    // (a fill-in in their missing player's place), not the target; other difficulties = whoever the axe hit
+    // still carrying the debuff from an earlier soak of this kind: couldn't soak this one (not a miss); why = which soak gave it
+    const why = {};
+    const status = n => { if (hit.includes(n)) return 'soaked'; if (dead(n)) return 'dead'; if (p.specs && p.specs[n] == null) return 'absent';
+      const a = deb(n); if (a){ const r0 = raw.find(r => r.G === G && Math.abs(r.t - a[1]) < 3); why[n] = r0 ? `${r0.target === n ? 'targeted by' : 'soaked'} ${r0.label}` : 'an earlier soak'; return 'debuffed'; }
+      return 'missed'; };
     // Mythic: anyone the axe hit who isn't in this soak's group and isn't the target is added after the group (Taylor 2026-11-11)
-    const players = [...group.filter(n => n !== target).map(n => ({n, s: status(n)})),
-      ...(p.diff === 16 ? hit.filter(n => n !== target && !group.includes(n)).map(n => ({n, s: 'extra'})) : [])]
-      .map(x => Object.assign(x, {d: tpos && sp[x.n] ? dist(sp[x.n], tpos) : null}));
-    out.push({key, label: `${G.phase} soak ${i + 1}`, cast, t: land, target, hit, group, missed, snap: sp, tpos, players});
-  }));
+    // the target keeps their row, marked "Soaked (targeted)" (Taylor 2026-11-11); one outside the group is added at the end, not red
+    const players = [...group.map(n => ({n, s: n === target ? 'target' : status(n), for: fill[n] || null})),
+      ...(p.diff === 16 ? hit.filter(n => n !== target && !group.includes(n)).map(n => ({n, s: 'extra', out: true})) : []),
+      ...(target && !group.includes(target) ? [{n: target, s: 'target', out: p.diff === 16}] : [])]
+      .map(x => Object.assign(x, {d: x.s !== 'target' && tpos && sp[x.n] ? dist(sp[x.n], tpos) : null, why: why[x.n] || null}));
+    // orbs still on the ground inside the soak when the axe landed (Taylor 2026-11-11: "start tracking if an orb is in a soak").
+    // The axe doesn't pop them (no Venom Rupture at any landing on Nov 11); the danger is soakers stacking onto them
+    const orbs = tpos ? orbSim(p).orbs.filter(o => o.t < land && (o.gone == null || o.gone > land) && dist(o.pos, tpos) <= GUIL_R + ORB[o.kind].r)
+      .map(o => ({o, d: dist(o.pos, tpos)})).sort((a, b) => a.d - b.d) : [];
+    return {key, label, cast, t: land, target, hit, group, missed, snap: sp, tpos, players, orbs};
+  });
   return (p._guil = out.sort((a, b) => a.t - b.t));
 }
-function guilMarks(p, key){
+function guilMarks(p, key, list){
   const g = guillotines(p).find(x => x.key === key); if (!g) return [];
   const out = [];
   if (g.tpos) out.push({mark: 'ring', pos: g.tpos, r: GUIL_R, color: '#d8d2cf'});
-  g.group.filter(n => n !== g.target).forEach(n => { const q = g.snap[n]; if (!q) return; const miss = g.missed.includes(n);
+  out.push(...bossesAt(p, g.t, 'when the axe landed'));
+  // the tooltip says what the table says for that player (Taylor 2026-11-12: a debuffed player read "soaked")
+  const GUIL_VAR = {good: '', bad: 'var(--crit)', meh: 'var(--warn)', dim: ''};
+  g.players.filter(x => x.s !== 'target' && !x.out).forEach(({n, s, why}) => { const q = g.snap[n]; if (!q) return; const miss = s === 'missed';
     if (miss) out.push({mark: 'hollow', pos: q, color: '#ff5a4a'});
-    out.push({pos: q, n, t: g.t, color: color(n), tip: `${nameTip(n)}${miss ? ' <b style="color:var(--crit)">missed the soak</b>' : ' soaked'}`}); });
+    const t0 = GUIL_TXT[s] || s, txt = esc(t0[0].toLowerCase() + t0.slice(1)) +(s === 'debuffed' && why ? ` (${esc(why)})` : ''), c = GUIL_VAR[GUIL_CLS[s]];
+    out.push({pos: q, n, t: g.t, color: color(n), tip: `${nameTip(n)} ${c ? `<b style="color:${c}">${txt}</b>` : txt}`}); });
+  g.orbs.forEach(({o, d}) => out.push({mark: 'orb', kind: o.kind, pos: o.pos, r: ORB[o.kind].r, color: ORB[o.kind].color, missed: true, letter: initial(o.by), lc: o.by ? color(o.by) : null, t: g.t,
+    tip: `<b>${esc(ORB[o.kind].label)} in the soak</b> (${d.toFixed(1)} yd from the target)${o.by ? '<br>dropped by ' + nameTip(o.by) : '<br>from Toxic Deluge'}`}));
+  // every other orb on the ground when the axe landed, in its own colour (Taylor 2026-11-19: "show orb locations on guillotine map");
+  // one pull only (several pulls: only the orbs in the soak, or the map is a carpet of orbs).
+  // The Toxic Deluge orbs land with the axe (Nov 19: soak 48.0 s, orbs 48.0-48.4 s; 133.0 s, orbs 133.1-133.7 s): orbs that appear up
+  // to GUIL_ORB_LAG s after the landing are drawn too
+  const inSoak = new Set(g.orbs.map(x => x.o)), GUIL_ORB_LAG = 2;
+  if (!list || list.length === 1) orbSim(p).orbs.filter(o => !inSoak.has(o) && o.t < g.t + GUIL_ORB_LAG && (o.gone == null || o.gone > g.t)).forEach(o => out.push({mark: 'orb', kind: o.kind, pos: o.pos, r: ORB[o.kind].r,
+    color: ORB[o.kind].color, letter: initial(o.by), lc: o.by ? color(o.by) : null, t: g.t,
+    tip: `${esc(ORB[o.kind].label)} ${o.t >= g.t ? (o.t - g.t < 0.05 ? 'landed with the axe' : `landed ${(o.t - g.t).toFixed(1)} s after the axe`) : 'on the ground when the axe landed'}${g.tpos ? ` (${dist(o.pos, g.tpos).toFixed(1)} yd from the target)` : ''}${o.by ? '<br>dropped by ' + nameTip(o.by) : '<br>from Toxic Deluge'}`}));
   if (g.tpos) out.push({mark: 'diamond', pos: g.tpos, t: g.t, color: '#ffffff', tip: `${g.target ? nameTip(g.target) : 'Target'}: targeted by ${esc(g.cast)}<br>${g.hit.length} soaked`});
   return out;
 }
@@ -227,6 +442,27 @@ const ghostMisses = p => { const caughtAt = {}; SEVERS.flatMap(s => npcAuras(p, 
     const L = lands.find(L => L.t - f[1] >= PARK && end > L.t + 1 && !dead(f[0], L.t) && !(caughtAt[f[3]] || []).some(c => Math.abs(c - L.t) < 1.5));
     return L ? {n: f[0], t: L.t} : null; }).filter(Boolean); };
 const marchSetAt = (p, t) => castsOf(p, 'Dreadmarch').filter(c => c <= t + 0.5).length;
+// what became of one ghost (a fixate row [player, on, off, ghost id]): reached them, collided, missed by a frontal, caught by one,
+// its player died, refixated onto someone else (Mythic, every 15 s) or still out when the pull ended
+const GHOST_TIP = {bad: 'Reached them: the ghost got to its player (they get marched again). Collided: two ghosts touched (Malevolent Resonance on both players)',
+  meh: "A Soul or Blighted Sever landed while this ghost (out 10 s or more) was still chasing its player, and it wasn't in the cone",
+  good: 'A tank frontal hit the ghost and removed it', dim: 'Nothing went wrong with this ghost'};
+function ghostFate(p, f){
+  const [n, on, off0, id] = f, off = off0 != null ? off0 : p.dur, in_ = t => t >= on - 0.5 && t <= off + 1;
+  const reach = p.diff === 14 ? null : ghosts(p).find(a => a[0] === n && in_(a[1]));
+  if (reach) return {what: 'Reached them', cls: 'bad', t: reach[1]};
+  const res = resonances(p).find(r => r.names.includes(n) && in_(r.t));
+  if (res){ const other = res.names.filter(x => x !== n); return {what: `Collided with ${other.length ? other.map(pname).join(', ') + "'s ghost" : 'another ghost'}`, cls: 'bad', t: res.t}; }
+  const miss = ghostMisses(p).find(x => x.n === n && in_(x.t));
+  const caught = SEVERS.flatMap(s => npcAuras(p, s).map(a => ({s, a}))).find(x => x.a[2] === id && in_(x.a[3]));
+  if (miss && !(caught && caught.a[3] < miss.t)) return {what: 'Missed by a frontal', cls: 'meh', t: miss.t};
+  if (caught) return {what: `Caught by ${esc(caught.s)}`, cls: 'good', t: caught.a[3]};
+  const died = p.deaths.find(d => d[1] === n && in_(d[0]));
+  if (died) return {what: 'Player died (ghost gone)', cls: 'dim', t: died[0]};
+  const next = off0 != null && (p.fixate || []).find(g => g[3] === id && g[0] !== n && Math.abs(g[1] - off0) < 1.5);
+  if (next) return {what: `Refixated onto ${pname(next[0])}`, cls: 'dim', t: off0};
+  return null;   // nothing happened to it (still out when the pull ended, or just gone): no row (Taylor 2026-11-11)
+}
 // Malevolent Resonance (Mythic): two ghosts touched; it lands on both their players at once: [{t, names, pos}]
 const resonances = p => dedupe(auras(p, 'Malevolent Resonance'), 0.5, a => a[1]).map(a0 => {
   const names = [...new Set(auras(p, 'Malevolent Resonance').filter(a => Math.abs(a[1] - a0[1]) < 0.5).map(a => a[0]))];
@@ -235,13 +471,27 @@ const resonances = p => dedupe(auras(p, 'Malevolent Resonance'), 0.5, a => a[1])
     : (() => { const ps = auras(p, 'Malevolent Resonance').filter(a => Math.abs(a[1] - a0[1]) < 0.5 && a[5]).map(a => a[5]); return ps.length ? [ps.reduce((s, q) => s + q[0], 0) / ps.length, ps.reduce((s, q) => s + q[1], 0) / ps.length] : null; })();
   return {t: a0[1], names, pos}; });
 function ghostMarks(p, set){
-  const out = [];
-  (p.cones || []).filter(c => c[1] !== 'Sever' && marchSetAt(p, c[0]) === set).forEach(c => { const F = frontalOf(p, c);
-    out.push({mark: 'cone', pos: F.pos, dir: F.dir, len: F.len, deg: F.deg, t: F.t, color: '#9aa0b4', tip: `<b>${esc(F.name)}</b> (destroys ghosts)`}); });
-  (p.fixate || []).filter(f => marchSetAt(p, f[1]) === set).forEach(f => { const tr = trailOf(p, 'Unnerving Fixation', f[0], f[1]);
-    if (tr && tr[3].length > 1) out.push({mark: 'trail', pts: tr[3].map(q => [q[1], q[2]]), color: color(f[0]), tip: `${nameTip(f[0])} while their ghost chased them (${mss(f[1])}–${mss(f[2] != null ? f[2] : p.dur)})`}); });
-  ghosts(p).filter(a => marchSetAt(p, a[1]) === set && a[5]).forEach(a => out.push({mark: 'cross', pos: a[5], t: a[1], color: '#ff5a4a', tip: `A ghost reached ${nameTip(a[0])}`}));
-  resonances(p).filter(r => marchSetAt(p, r.t) === set && r.pos).forEach(r => out.push({mark: 'cross', pos: r.pos, t: r.t, color: '#b58cff', tip: `<b>Ghosts collided</b> (Malevolent Resonance)<br>${r.names.map(nameTip).join(', ')}'s ghosts`}));
+  const out = [], inGhostSet = t => set === 0 ? marchSetAt(p, t) > 0 : marchSetAt(p, t) === set;   // set 0 = every Dreadmarch
+  // time as strength (Taylor 2026-11-12: "scaling opacity in tandem"): within each Dreadmarch's ghosts, from the first fixate to the
+  // last ghost gone, paths and frontals go from faint (early) to solid (late), so a frontal matches the part of a path drawn as strong
+  const win = {};
+  (p.fixate || []).forEach(f => { const k = marchSetAt(p, f[1]); if (k <= 0) return; const w = win[k] ||= [Infinity, -Infinity];
+    w[0] = Math.min(w[0], f[1]); w[1] = Math.max(w[1], f[2] != null ? f[2] : p.dur); });
+  (p.cones || []).forEach(c => { const w = win[marchSetAt(p, c[0])]; if (w) w[1] = Math.max(w[1], c[0]); });
+  const op = t => { const w = win[marchSetAt(p, t)]; if (!w || !(w[1] > w[0])) return 1; return 0.25 + 0.75 * Math.max(0, Math.min(1, (t - w[0]) / (w[1] - w[0]))); };
+  (p.cones || []).filter(c => c[1] !== 'Sever' && inGhostSet(c[0])).forEach(c => { const F = frontalOf(p, c);
+    out.push({mark: 'cone', pos: F.pos, dir: F.dir, len: F.len, deg: F.deg, t: F.t, op: op(F.t), color: '#9aa0b4', tip: `<b>${esc(F.name)}</b> (destroys ghosts)`}, casterMark(F, {op: op(F.t)})); });
+  // each fixated player's path (n, k: the map can show only theirs, Taylor 2026-11-12), with which way they faced about once a second
+  // (trail points carry facing from 2026-11-12 on; older nights have none)
+  const fixK = f => f[0] + '@' + f[1], fixAt = (n, t) => (p.fixate || []).find(f => f[0] === n && f[1] <= t + 0.5 && (f[2] == null || t <= f[2] + 1));
+  (p.fixate || []).filter(f => inGhostSet(f[1])).forEach(f => { const tr = trailOf(p, 'Unnerving Fixation', f[0], f[1]);
+    if (!tr || tr[3].length < 2) return;
+    const face = []; let last = -9; tr[3].forEach(q => { if (q.length > 3 && q[0] - last >= 1){ face.push([q[1], q[2], q[3], op(q[0])]); last = q[0]; } });
+    out.push({mark: 'trail', n: f[0], k: fixK(f), face: face.length ? face : null, pts: tr[3].map(q => [q[1], q[2]]), ops: tr[3].map(q => op(q[0])), color: color(f[0]),
+      tip: `${nameTip(f[0])} while their ghost chased them (${mss(f[1])}–${mss(f[2] != null ? f[2] : p.dur)})${face.length ? '<br>Arrows (one pull): which way they faced' : ''}`}); });
+  ghosts(p).filter(a => inGhostSet(a[1]) && a[5]).forEach(a => { const f = fixAt(a[0], a[1]);
+    out.push({mark: 'cross', n: a[0], k: f ? fixK(f) : null, pos: a[5], t: a[1], color: '#ff5a4a', tip: `A ghost reached ${nameTip(a[0])}`}); });
+  resonances(p).filter(r => inGhostSet(r.t) && r.pos).forEach(r => out.push({mark: 'cross', ns: r.names, ks: r.names.map(n => fixAt(n, r.t)).filter(Boolean).map(fixK), pos: r.pos, t: r.t, color: '#b58cff', tip: `<b>Ghosts collided</b> (Malevolent Resonance)<br>${r.names.map(nameTip).join(', ')}'s ghosts`}));
   return out;
 }
 
@@ -253,10 +503,14 @@ const CC = new Set(['Shockwave', 'Hammer of Justice', 'Leg Sweep', 'Asphyxiate',
   'Sleep Walk', 'Landslide', 'Psychic Horror', 'Holy Word: Chastise', 'Earthgrab', 'Death Grip', "Gorefiend's Grasp", 'Ring of Peace', 'Typhoon',
   'Thunderstorm', 'Shining Force', 'Disorienting Roar', 'Mass Polymorph', 'Song of Chi-Ji', 'Remorseless Winter', 'Blood Fear', 'Wing Clip', 'Ursol\'s Vortex',
   'Incapacitation', 'Stun', 'Polymorphed', 'Grasping Hand', 'Bonedust Brew', 'Quaking Palm', 'War Stomp', 'Haymaker', 'Bull Rush', 'Shadow Crash']);
-const ccsOn = (p, n, t0, t1) => (p.ccs || []).filter(c => c[2] === n && c[0] >= t0 - 0.2 && c[0] <= t1 + 0.2 && CC.has(c[3]));
+// a CC logs as its cast AND its aura (Hammer of Justice: both in the same ms): the same player's same spell within 1 s = one CC
+// (Taylor 2026-11-12: "its counting ccs multiple times?")
+const ccsOn = (p, n, t0, t1) => (p.ccs || []).filter(c => c[2] === n && c[0] >= t0 - 0.2 && c[0] <= t1 + 0.2 && CC.has(c[3]))
+  .sort((a, b) => a[0] - b[0]).filter((c, i, l) => !l.slice(0, i).some(d => d[1] === c[1] && d[3] === c[3] && c[0] - d[0] < 1));
 function marchMarks(p, set){
   const m = marches(p)[set - 1]; if (!m) return [];
-  const out = [];
+  const out = [], t0 = Math.min(...m.a.map(a => a[1])), t1 = Math.max(...m.a.map(a => a[2] != null ? a[2] : p.dur));
+  if (m.a.length){ out.push(...bossesAt(p, t0, 'when Dreadmarch began', {faded: true}), ...bossesAt(p, t1, 'when the last possessed player was freed')); }
   m.a.forEach(a => { const end = a[2] != null ? a[2] : p.dur, tr = trailOf(p, 'Dreadmarch', a[0], a[1]), c = ccsOn(p, a[0], a[1], end);
     if (tr && tr[3].length > 1) out.push({mark: 'trail', pts: tr[3].map(q => [q[1], q[2]]), color: color(a[0]), dash: true});
     const p0 = a[5] || posFromTrail(tr, a[1]), p1 = a[6] || posFromTrail(tr, end);
@@ -276,12 +530,15 @@ const CFG = {
   map: {src: 'img/maps/coiled-altar.webp', cal: {cx: 1158, cy: 0, ppy: 6.029, rot: 0, center: [299.5, 290]}},
   // map overlays, each with a button per set under it; the tables with the same ov move up beside the map when it's picked
   overlays: [
-    {id: 'orbs', label: 'Orbs', get: orbMarks, spots: ['cv', 'vm'],
+    {id: 'orbs', label: 'Orbs', spell: 1299960, get: orbMarks, spots: ['cv', 'vm'],
+     tip: 'Every orb of a set: where it was dropped (letter = who carried it), the frontals that cleared them, and explosions',
+     setTip: k => k === 19 ? 'Every P1 set at once, each set in its own colour' : k === 10 ? 'Place the P1 drop spots here (every P1 set shares them)' : k < 30 ? `${orbSetLabel(k)}: the orbs from Toxic Deluge #${k - 10} in P1 until the next one, and that window's frontals` : `${orbSetLabel(k)}: the orbs from Toxic Deluge #${k - 30} in P3 until the next one, and that window's frontals`,
      // on Mythic every planned set has a button (so spots can be placed before any pull); P1 sets share one spot layout (group 1),
      // each P3 set has its own (31, 32, 33)
      // the sets in the pulls shown, however many there were. On Mythic also: "P1" when no P1 set is in view (to place the shared P1
      // spots), every P3 set that has spots saved, and for an admin the next P3 set (to place its spots before it's ever reached)
      sets: list => { const S = setsOf(list, orbSets, orbSetLabel), have = new Set(S.map(x => x.k)), add = k => { if (!have.has(k)){ have.add(k); S.push({k, label: orbSetLabel(k)}); } };
+       if ([...have].filter(k => k > 10 && k < 19).length > 1) add(19);   // P1 all sets
        if (st.diff === 16){
          if (![...have].some(k => k < 30)) add(10);
          spotP3Sets().forEach(add);
@@ -290,15 +547,24 @@ const CFG = {
        }
        return S.sort((a, b) => a.k - b.k); },
      spotGroup: k => k < 30 ? 1 : k,
+     defaultSet: (sets, list) => sets.some(x => x.k === 19) && !list.some(p => orbSets(p).some(k => k > 30)) ? 19 : sets[0].k,   // P1 all sets when no P3
      setNote: k => k < 30 ? `${orbSetLabel(k)} (every P1 set shares these spots)` : `${orbSetLabel(k)} (its own spots; add spots here and the next P3 set's button appears)`,
-     key: () => `<span>${KEY_ORB(ORB.cv.color)}Green orb</span><span>${KEY_ORB(ORB.vm.color)}Purple orb</span><span>Letter = who dropped it (<b style="color:var(--crit)">red</b>: not on that colour's list)</span>` +
-       `<span>${KEY_CONE('#d8d2cf')}Frontal</span><span>${KEY_CONE('#ff5a4a')}Hit more than ${FRONT_MAX.cv} green / ${FRONT_MAX.vm} purple</span><span>${keyCross('#ff5a4a')}Orbs exploded</span>`},
-    {id: 'guil', label: 'Guillotines', sets: list => setsOf(list, p => guillotines(p).map(g => g.key), k => k < 30 ? `P1 soak ${k - 10}` : `P3 soak ${k - 30}`), get: guilMarks,
-     key: () => `<span>${KEY_DIAMOND('#ffffff')}Target (${GUIL_R} yd ring)</span><span>${keyDot('#8a8a8a')}Assigned soaker</span><span>${KEY_HOLLOW('#ff5a4a')}Missed the soak</span>`},
-    {id: 'ghost', label: 'Ghosts', diffs: '15,16', sets: list => setsOf(list, p => [...new Set((p.fixate || []).map(f => marchSetAt(p, f[1])))].filter(k => k > 0), k => `Ghosts ${k}`), get: ghostMarks,
-     key: () => `<span>${KEY_LINE('#d8d2cf')}Fixated player's path</span><span>${keyCross('#ff5a4a')}A ghost reached its player</span><span>${keyCross('#b58cff')}Two ghosts collided</span><span>${KEY_CONE('#9aa0b4')}Soul / Blighted Sever</span>`},
-    {id: 'march', label: 'Dreadmarch', sets: list => setsOf(list, p => marches(p).map((m, i) => i + 1), k => `Dreadmarch ${k}`), get: marchMarks,
-     key: () => `<span>${KEY_HOLLOW('#d8d2cf')}Possessed</span><span>${keyDot('#d8d2cf')}Freed</span><span>${KEY_LINE('#d8d2cf', true)}Their path</span><span>${KEY_DIAMOND('#ffd166')}CC on them</span>`},
+     key: set => (set === 19 ? `<span>Each P1 set in its own colour: ${SET_COLORS.slice(0, 4).map((c, i) => `${KEY_ORB(c)}set ${i + 1}`).join(' ')} · purple orbs are the bigger markers</span>`
+       : `<span>${KEY_ORB(ORB.cv.color)}Green orb</span><span>${KEY_ORB(ORB.vm.color)}Purple orb</span>`) + `<span title="No frontal cleared this dropped orb: it was still down when a frontal of its set landed or the next Toxic Deluge came, or it exploded (not counted if the pull ended before either came)"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="#b3261e" stroke="#d8d2cf" stroke-width="1.5"/></svg>Dropped, not cleared by a frontal</span>` + `<span>Letter = who dropped it (<b style="color:var(--crit)">red</b>: not assigned that colour)</span>` +
+       `<span title="Zul'jan's Sever (35 yd) or Blighted Sever (45 yd), a 60-degree cone aimed at the players it hit. Every orb inside it is destroyed">${KEY_CONE('#d8d2cf')}Frontal</span><span title="Each orb a frontal destroys adds a Venom Rupture stack to the whole raid: the plan is at most ${FRONT_MAX.cv} green and ${FRONT_MAX.vm} purple per frontal">${KEY_CONE('#ff5a4a')}Hit more than ${FRONT_MAX.cv} green / ${FRONT_MAX.vm} purple</span><span title="Venom Rupture hit the raid outside a frontal and players died to it: a purple orb touched another orb, a purple carrier walked into one, or purple orbs were still down when the next Toxic Deluge came">${keyCross('#ff5a4a')}Orbs exploded</span>${KEY_BOSS_ITEM}`},
+    {id: 'guil', label: 'Guillotines', spell: 1283489, tip: 'Each Guillotine: the target (9 yd ring) where every assigned soaker stood, and the orbs on the ground when the axe landed',
+     setTip: k => k < 30 ? `P1 Guillotine #${k - 10}` : `P3 Grim Guillotine #${k - 30}`, sets: list => setsOf(list, p => guillotines(p).map(g => g.key), k => k < 30 ? `P1 soak ${k - 10}` : `P3 soak ${k - 30}`), get: guilMarks,
+     key: () => `<span>${KEY_DIAMOND('#ffffff')}Target (${GUIL_R} yd ring)</span><span>${keyDot('#8a8a8a')}Assigned soaker</span><span>${KEY_HOLLOW('#ff5a4a')}Missed the soak</span><span title="Orbs on the ground when the axe landed, or landing with it (Toxic Deluge; one pull; with several pulls only orbs in the soak); letter = who dropped it">${KEY_ORB(ORB.cv.color)}${KEY_ORB(ORB.vm.color)}Orbs on the ground</span><span title="An orb still on the ground inside the soak (9 yd of the target, plus the orb's size) when the axe landed"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="#b3261e" stroke="#d8d2cf" stroke-width="1.5"/></svg>Orb in the soak</span>${KEY_BOSS_ITEM}`},
+    // group: the Dreadmarch phase's cards together (Taylor 2026-11-12); "All ghosts" (set 0): every Dreadmarch at once, what Overall opens on
+    {id: 'ghost', label: 'Ghosts', diffs: '15,16', focus: true, group: ['ghost', 'gloom', 'kick', 'march'], allOnOverall: true,
+     defaultSet: (sets, list) => list.length > 1 && sets.some(x => x.k === 0) ? 0 : (sets.find(x => x.k !== 0) || sets[0]).k, spell: 1285911, tip: "Each Dreadmarch's ghosts: the path of each fixated player, where ghosts reached their player or collided, and the frontals that clear them",
+     setTip: k => k === 0 ? 'Every Dreadmarch\'s ghosts at once' : `The ghosts that came out of Dreadmarch #${k}`,
+     sets: list => { const ss = setsOf(list, p => [...new Set((p.fixate || []).map(f => marchSetAt(p, f[1])))].filter(k => k > 0), k => `Ghosts ${k}`);
+       return ss.length > 1 ? [{k: 0, label: 'All ghosts'}, ...ss] : ss; }, get: ghostMarks,
+     key: () => `<span title="Within each Dreadmarch, paths and frontals start faint and get stronger as time goes on: a frontal drawn as strong as part of a path happened when the player was there"><svg width="34" height="8" viewBox="0 0 34 8"><defs><linearGradient id="fadeK"><stop offset="0" stop-color="#d8d2cf" stop-opacity=".25"/><stop offset="1" stop-color="#d8d2cf"/></linearGradient></defs><rect x="1" y="2" width="32" height="4" rx="2" fill="url(#fadeK)"/></svg>Earlier → later</span><span>${KEY_LINE('#d8d2cf')}Fixated player's path</span><span title="Small arrows along a path (about one a second): the way that player was facing. Shown on a single pull, not with several pulls"><svg width="14" height="12" viewBox="-5 -6 14 12"><path d="M7 0L-3 -4.5L-1 0L-3 4.5Z" fill="#d8d2cf" stroke="#000" stroke-width="1"/></svg>Facing</span><span>${keyCross('#ff5a4a')}A ghost reached its player</span><span>${keyCross('#b58cff')}Two ghosts collided</span><span>${KEY_CONE('#9aa0b4')}Soul / Blighted Sever</span>${KEY_BOSS_ITEM}`},
+    {id: 'march', label: 'Dreadmarch', spell: 1285643, group: ['march', 'gloom', 'kick', 'ghost'], tip: 'Each Dreadmarch: where the possessed players started and were freed, their path, and every CC put on them',
+     setTip: k => `Dreadmarch #${k}`, sets: list => setsOf(list, p => marches(p).map((m, i) => i + 1), k => `Dreadmarch ${k}`), get: marchMarks,
+     key: () => `<span>${KEY_HOLLOW('#d8d2cf')}Possessed</span><span>${keyDot('#d8d2cf')}Freed</span><span>${KEY_LINE('#d8d2cf', true)}Their path</span><span>${KEY_DIAMOND('#ffd166')}CC on them</span>${KEY_BOSS_ITEM}`},
   ],
   // assigned drop spots for each orb set, placed on the map in admin mode (rings = the orb's size)
   spots: {set: 'spots', kinds: ORB},
@@ -306,46 +572,60 @@ const CFG = {
   hitNames: {'#1297906': 'Gravebound ran out', '#1283594': 'Guillotine soak', '#1299296': 'Grim Guillotine soak'},
   modules: [
     {id: 'orbs', ov: 'orbs', title: 'Orbs (Coalesced Venom and Virulent Mutation)',
-     one: p => ({head: ['Time', 'Set', ['What', 'l'], ['Who', 'l']], rows: orbFails(p).map(x => [T(x.t), V(x.set), B(x.what), PS(x.who)])}),
-     all: list => perPlayer(list, [{h: 'Carried the wrong orb', get: p => orbSim(p).orbs.filter(o => o.by && !o.ok).map(o => ({n: o.by, t: o.t}))},
+     // Time | Set | Who | What: the description takes the wide last column so it doesn't wrap (Taylor 2026-11-11)
+     one: p => ({head: [['Time', '', 'Time in the pull'], ['Set', 'l', 'Toxic Deluge set: P1 set 2 = the orbs from the 2nd Toxic Deluge in P1 until the next one'], ['Who', 'l', 'Who carried, dropped or caused it'], ['What', 'l', 'What went wrong']], rows: orbFails(p).map(x => [T(x.t), `<td class="l nw">${esc(orbSetLabel(x.set))}</td>`, PS(x.who), B(x.what).replace('<td ', `<td title="${esc(ORB_FAIL_TIP(x.what))}" `)])}),
+     all: list => perPlayer(list, [{h: ['Orbs carried', '', 'Every orb they picked up (a purple turning green on them counts once); hover = green / purple'], plain: true,
+         get: p => orbSim(p).carriers.filter(c => !c.converted).map(c => ({n: c.n, k: ORB[c.kind].pick}))},
+       {h: 'Carried not assigned orb', get: p => orbSim(p).carriers.filter(c => !c.ok).map(c => ({n: c.n, t: c.on}))},
        {h: 'Caused an explosion', get: p => orbSim(p).booms.flatMap(b => b.names.map(n => ({n, t: b.t})))},
        {h: 'Overloaded frontal (tank)', cls: 'meh', get: p => orbSim(p).frontals.filter(F => F.bad).flatMap(F => F.tanks.map(n => ({n, t: F.t})))}]),
-     foot: list => { const F = list.flatMap(p => orbSim(p).frontals), bad = F.filter(f => f.bad).length, B = list.reduce((a, p) => a + orbSim(p).booms.length, 0);
+     foot: list => { const F = list.flatMap(p => orbSim(p).frontals), bad = F.filter(f => f.bad).length, B = list.reduce((a, p) => a + new Set(orbSim(p).booms.map(b => b.t)).size, 0);
        return F.length ? `${bad} of ${F.length} frontals hit more than ${FRONT_MAX.cv} green or ${FRONT_MAX.vm} purple orbs · ${B} explosion${B === 1 ? '' : 's'}.` : ''; },
      edit: el => groupEditor(el, {boss: 'coiled-altar', set: 'pickers', title: 'Edit orb pickers', label: 'Orbs',
        options: [['green', 'Green'], ['purple', 'Purple'], ['both', 'Both']], names: ROSTER.map(r => r[0]),
        current: groupsAt(GROUPS.pickers, Date.now(), st.diff) || PICKERS, changes: GROUPS.pickers || [], onSaved: ch => { GROUPS.pickers = ch; GROUPS_RAW.pickers = JSON.stringify(ch); render(); }}),
-     note: `Mythic: green orbs only the green list picks them up; purple orbs (Mythic): only the purple list. A frontal should hit at most ${FRONT_MAX.cv} green and ${FRONT_MAX.vm} purple orbs. Purple orbs must never touch another orb, and a purple carrier must stay ${ORB.vm.cr} yd from every orb.`},
+     note: `Mythic: only players assigned green pick up green orbs, and only players assigned purple pick up purple ones. A frontal should hit at most ${FRONT_MAX.cv} green and ${FRONT_MAX.vm} purple orbs. Purple orbs must never touch another orb, and a purple carrier must stay ${ORB.vm.cr} yd from every orb.<br><b>How this is measured:</b> Every globule is placed where the log first shows it. The log never says who took which orb: a pickup is a player getting Volatile Venom (green) or Mutagenic Venom (purple), and the orb they took is the nearest one of that colour within its radius + 4 yd of where they stood (greyed out on the map). A purple carrier's debuff turning green the moment it ends is the same orb, not a new pickup. Their drop is the orb that appears within 0.35 s of their debuff ending (initial = who dropped it); a carrier who dropped nothing gets a marker where their debuff ended. Orbs carried counts every pickup. On Mythic each pickup is checked against the orb pickers (the NSRT note or Edit orb pickers). A frontal is drawn from Zul'jan toward the players it hit (35 yd Sever, 45 yd Blighted Sever, 60 degrees); every orb inside it counts as cleared unless someone picked it up later, and the log's Venom Rupture stacks give the number destroyed (shown on hover). Red fill = a dropped orb no frontal cleared. Green orbs are 3 yd in radius (measured from pickups); purple 6 yd (Virulent Mutation and Mutagenic Venom radius, Blizzard hotfix Oct 13, 2026; was 8). An explosion = Venom Rupture stacks on the raid outside a frontal, with players dying to Venom Rupture within 3 s (the orbs left when Zul'jan falls pop too: not counted), placed at the orb dropped at that moment or the purple carrier then; or purple orbs still on the ground when the next Toxic Deluge comes (an X on each, named after who dropped it).`},
 
     {id: 'guil', ov: 'guil', title: 'Guillotine soaks', nosort: true,
      // a section per soak, then a row per player in its group. Mythic: every planned soak is listed with its whole group, with
      // or without data (Taylor: "I want to SEE THE PLAYERS IN THEIR ROWS WITH NO DATA STILL"); other difficulties: the soaks
      // that happened, with whoever the axe hit
      one: p => { const gs = guillotines(p), plan = p.diff === 16 ? soakGroups(pullUtc(p), 16) : gs.map(g => ({key: g.key}));
-       return {head: [['Player', 'l'], ['Result', 'l'], 'From the target'], rows: plan.flatMap(P0 => { const g = gs.find(x => x.key === P0.key);
-         if (!g) return [`${esc(P0.label)} · <span class="dim">not reached this pull</span>`, ...P0.group.map(n => [P(n), '<td class="l dim">–</td>', '<td class="num dim">–</td>'])];
-         return [`${esc(g.label)} · ${esc(g.cast)} on ${g.target ? pname(g.target) : '<span class="dim">?</span>'} · <span class="${p.diff === 16 && g.hit.length < 5 ? 'bad' : 'dim'}">${g.hit.length} soaked</span>`,
-           ...g.players.map(x => [P(x.n), `<td class="l ${GUIL_CLS[x.s]}">${GUIL_TXT[x.s]}</td>`, x.d == null ? '<td class="num dim">–</td>' : N(x.d.toFixed(1) + ' yd', x.d > GUIL_R || x.s === 'extra' ? 'bad' : '')])]; })}; },
+       return {head: [['Player', 'l', "The soak's assigned players first; greyed = not in this soak's group"], ['Result', 'l', 'What they did when the axe landed'], ['From the target', '', 'How far they stood from the target when the axe landed (it splits among players within 9 yd)']], rows: plan.flatMap(P0 => { const g = gs.find(x => x.key === P0.key);
+         if (!g) return [];   // soaks this pull never reached are left out (Taylor 2026-11-11)
+         return [`${esc(g.label)} · ${esc(g.cast)} on ${g.target ? pname(g.target) : '<span class="dim">?</span>'} · <span class="${p.diff === 16 && g.hit.length < 5 ? 'bad' : 'dim'}">${g.hit.length} soaked</span>` +
+           (g.orbs.length ? ` · <span class="bad" title="Orbs still on the ground within the soak (9 yd of the target, plus the orb's size) when the axe landed">${g.orbs.length} orb${g.orbs.length === 1 ? '' : 's'} in the soak</span>` : ''),
+           ...g.orbs.map(({o, d}) => [o.by ? P(o.by) : '<td class="l dim">Toxic Deluge</td>', `<td class="l bad" title="${esc(ORB[o.kind].label)} on the ground inside the soak when the axe landed${o.by ? ', dropped by ' + o.by : ''}">${ORB[o.kind].label} in the soak</td>`, N(d.toFixed(1) + ' yd', 'bad')]),
+           // players outside the soak's group (a target from outside, someone who soaked when it wasn't their soak) are greyed out:
+           // the assigned players are the focus (Taylor 2026-11-11)
+           ...g.players.map(x => x.out ? [`<td class="l dim" title="Not in this soak's group">${esc(x.n)}</td>`, `<td class="l dim" title="${x.s === 'target' ? 'The axe was on them, but they are not in this soak\'s group' : 'The axe hit them, but this was not their soak'}">${x.s === 'target' ? 'Targeted (not in this group)' : 'Soaked (not in this group)'}</td>`, x.d == null ? '<td class="num dim">–</td>' : `<td class="num dim">${x.d.toFixed(1)} yd</td>`]
+             : [P(x.n), `<td class="l ${GUIL_CLS[x.s]}" title="${esc(GUIL_TIP[x.s] || '')}">${GUIL_TXT[x.s]}${x.why ? ` (${esc(x.why)})` : ''}</td>`, x.d == null ? '<td class="num dim">–</td>' : N(x.d.toFixed(1) + ' yd', x.d > GUIL_R ? 'bad' : '')])]; })}; },
      all: list => { const by = {};   // per soak: each player's missed / soaked over the pulls that reached it
-       if (st.diff === 16) GUIL_PLAN_NOW().forEach(P0 => { by[P0.key] = {label: P0.label, n: 0, P: Object.fromEntries(P0.group.map(n => [n, {missed: 0, soaked: 0}]))}; });
-       list.forEach(p => guillotines(p).forEach(g => { const b = by[g.key] ||= {label: g.label, n: 0, P: {}}; b.n++;
-         g.players.forEach(x => { const r = b.P[x.n] ||= {missed: 0, soaked: 0}; if (x.s === 'missed') r.missed++; if (x.s === 'soaked' || x.s === 'extra') r.soaked++; if (x.s === 'extra') r.extra = true; }); }));
-       return {head: [['Player', 'l'], 'Missed', 'Soaked'], rows: Object.keys(by).sort((a, b) => a - b).flatMap(k => { const b = by[k];
-         return [`${esc(b.label)} · ${b.n} pull${b.n === 1 ? '' : 's'} reached it`, ...Object.entries(b.P).sort((x, y) => y[1].missed - x[1].missed || byRoster(x[0], y[0]))
-           .sort((x, y) => !!x[1].extra - !!y[1].extra)   // players not in the group last, their soaks in red
-           .map(([n, r]) => [P(n), N(r.missed), N(r.soaked, r.extra ? 'bad' : '')])]; })}; },
+       if (st.diff === 16) GUIL_PLAN_NOW().forEach(P0 => { by[P0.key] = {label: P0.label, n: 0, P: Object.fromEntries(P0.group.map(n => [n, {missed: 0, soaked: 0, deb: 0, assigned: true}]))}; });
+       list.forEach(p => guillotines(p).forEach(g => { const b = by[g.key] ||= {label: g.label, n: 0, P: {}}; b.n++; b.orbs = (b.orbs || 0) + g.orbs.length;
+         g.players.forEach(x => { const r = b.P[x.n] ||= {missed: 0, soaked: 0, deb: 0}; if (x.s === 'missed') r.missed++; if (x.s === 'debuffed') r.deb++; if (x.s === 'soaked' || x.s === 'extra' || x.s === 'target') r.soaked++; if (!x.out) r.assigned = true; }); }));
+       // with pulls in view, soaks none of them reached are left out; with none at all, every planned soak shows with its group
+       return {head: [['Player', 'l', "The soak's assigned players first; greyed = not in this soak's group"], ['Missed', '', 'Pulls they were assigned, alive, not debuffed and not hit by the axe'], ['Debuffed', '', "Pulls they couldn't soak because they still had the debuff from an earlier axe (targeted by or soaked an earlier soak): not counted as missed"], ['Soaked', '', 'Pulls the axe hit them (as the target too)']], rows: Object.keys(by).filter(k => !list.length || by[k].n).sort((a, b) => a - b).flatMap(k => { const b = by[k];
+         return [`${esc(b.label)} · ${b.n} pull${b.n === 1 ? '' : 's'} reached it` + (b.orbs ? ` · <span class="bad" title="Orbs on the ground inside the soak when the axe landed, over these pulls">${b.orbs} orb${b.orbs === 1 ? '' : 's'} in the soak</span>` : ''), ...Object.entries(b.P).sort((x, y) => y[1].missed - x[1].missed || byRoster(x[0], y[0]))
+           .sort((x, y) => !x[1].assigned - !y[1].assigned)   // the assigned players first; anyone else after them, greyed out
+           .map(([n, r]) => r.assigned ? [P(n), N(r.missed), N(r.deb, 'meh'), N(r.soaked, '')] : [`<td class="l dim">${esc(n)}</td>`, `<td class="num dim">${r.missed}</td>`, `<td class="num dim">${r.deb}</td>`, `<td class="num dim">${r.soaked}</td>`])]; })}; },
      edit: el => soakEditor(el),
-     note: `Mythic soak groups come from the raid's NSRT note (the uploader reads it after a /reload) or an admin's Edit soak groups; each pull uses the groups saved before it started. Missed = in the group, alive, and not hit by the axe (it splits among players within ${GUIL_R} yd of the target; Mythic needs at least 5).`},
+     note: `Mythic soak groups come from the raid's NSRT note (the uploader reads it after a /reload) or an admin's Edit soak groups; each pull uses the groups saved before it started. Missed = in the group, alive, not still debuffed from an earlier axe, and not hit by the axe (it splits among players within ${GUIL_R} yd of the target; Mythic needs at least 5).`},
 
     {id: 'march', ov: 'march', title: 'Dreadmarch',
-     one: p => ({head: ['Time', ['Possessed', 'l'], 'Freed after', ['CC on them', 'l']], rows: marches(p).flatMap(m => m.a.map(a => { const end = a[2] != null ? a[2] : p.dur, c = ccsOn(p, a[0], a[1], end);
+     one: p => ({head: [['Time', '', 'When Dreadmarch took them'], ['Possessed', 'l', 'Marching to the edge under Dreadmarch'], ['Freed after', '', 'Seconds until Dreadmarch came off'], ['CC on them', 'l', 'Stuns, roots, fears, incapacitates, grips and knockbacks players put on them while possessed, and who']], rows: marches(p).flatMap(m => m.a.map(a => { const end = a[2] != null ? a[2] : p.dur, c = ccsOn(p, a[0], a[1], end);
        return [T(a[1]), P(a[0]), V((end - a[1]).toFixed(1) + ' s'), X(c.length ? c.map(x => `${esc(x[3])} (${pname(x[1])})`).join(', ') : '<span class="dim">none</span>')]; }))}),
      all: list => perPlayer(list, [{h: 'Possessed', cls: 'meh', get: p => marches(p).flatMap(m => m.a.map(a => ({n: a[0], t: a[1]})))},
        {h: 'CC on a possessed player', cls: 'okc', get: p => marches(p).flatMap(m => m.a.flatMap(a => ccsOn(p, a[0], a[1], a[2] != null ? a[2] : p.dur).map(x => ({n: x[1], t: x[0]}))))}]),
      note: 'Possessed players march to the edge: stun them (Shockwave) and ring or grip them so nobody falls off. CC = stuns, roots, fears, incapacitates, grips and knockbacks players put on them while possessed.'},
 
-    {id: 'ghost', ov: 'ghost', title: 'Ghosts (Manifestation of Dread)',
-     one: p => ({head: ['Time', ['What', 'l'], ['Whose ghost', 'l']], rows: [
+    {id: 'ghost', ov: 'ghost', title: 'Ghosts (Manifestation of Dread)', nosort: true,
+     // a section per Dreadmarch, a row per ghost: its player, what became of it, when (Taylor 2026-11-11: "could be organized better")
+     one: p => p.fixate && p.fixate.length ? ({head: [['Player', 'l', 'The player the ghost was fixated on'], ['What happened', 'l', 'What became of that ghost'], ['Time', '', 'When it happened']], rows: [...new Set(p.fixate.map(f => marchSetAt(p, f[1])))].sort((a, b) => a - b).flatMap(k => {
+       const fs = p.fixate.filter(f => marchSetAt(p, f[1]) === k).sort((a, b) => a[1] - b[1]).map(f => [f, ghostFate(p, f)]).filter(x => x[1]);
+       if (!fs.length) return [];
+       return [`Ghosts from Dreadmarch ${k} · ${fs.length} ghost${fs.length === 1 ? '' : 's'}`, ...fs.map(([f, o]) =>
+         [P(f[0]), `<td class="l ${o.cls}" title="${esc(GHOST_TIP[o.cls] || '')}">${o.what}</td>`, o.t != null ? T(o.t) : '<td class="num dim">–</td>'])]; })}) : ({head: ['Time', ['What', 'l'], ['Whose ghost', 'l']], rows: [
        ...(p.diff === 14 ? [] : ghosts(p)).map(a => ({t: a[1], r: [T(a[1]), B('Reached its player'), P(a[0])]})),
        ...resonances(p).map(r => ({t: r.t, r: [T(r.t), B('Two ghosts collided'), PS(r.names)]})),
        ...ghostMisses(p).map(x => ({t: x.t, r: [T(x.t), `<td class="what meh">Missed by a frontal</td>`, P(x.n)]}))].sort((a, b) => a.t - b.t).map(x => x.r)}),
@@ -355,29 +635,41 @@ const CFG = {
      note: 'Each Manifestation of Dread creeps toward its player whenever they look away: face it and park it where the tank\'s Soul or Blighted Sever will hit it, away from other ghosts (Mythic: two touching = Malevolent Resonance on both players; ghosts refixate every 15 s). Missed by a frontal = a Sever landed while their ghost (out for 10 s or more) was still chasing them, and it wasn\'t in it. On Heroic+ one that reaches you marches you again.'},
 
     {id: 'sever', title: 'Sever frontals on non-tanks',
-     one: p => ({head: ['Time', ['Hit', 'l'], ['Frontal', 'l']], rows: severs(p).sort((a, b) => a.t - b.t).map(x => [T(x.t), P(x.n), `<td class="l">${esc(x.s)}</td>`])}),
+     one: p => ({head: ['Time', ['Hit', 'l', 'A non-tank caught by a tank frontal'], ['Frontal', 'l', 'Which frontal']], rows: severs(p).sort((a, b) => a.t - b.t).map(x => [T(x.t), P(x.n), `<td class="l">${esc(x.s)}</td>`])}),
      all: list => perPlayer(list, [{h: 'Hit by a frontal', get: p => severs(p).map(x => ({n: x.n, t: x.t}))}]),
      note: "Sever, Soul Sever and Blighted Sever are for the tank only (Soul and Blighted Sever also leave Gravebound). Tanks don't count."},
 
     {id: 'gloom', title: 'Gloombomb and Gravebound',
-     one: p => ({head: ['Time', ['What', 'l'], ['Who', 'l']], rows: [...dedupe(clipped(p), 2).map(h0 => ({t: h0[0], r: [T(h0[0]), B("Hit by someone's Gloombomb"), PS([...new Set(clipped(p).filter(h => Math.abs(h[0] - h0[0]) < 2).map(h => h[1]))])]})),
-       ...hitsOf(p, 'Gravebound ran out').map(h => ({t: h[0], r: [T(h[0]), B("Didn't collect their ghosts"), P(h[1])]}))].sort((a, b) => a.t - b.t).map(x => x.r)}),
-     all: list => perPlayer(list, [{h: "Hit by someone's Gloombomb", get: p => dedupe(clipped(p).map(h => [h[0], h[1]]), 0).map(h => ({n: h[1], t: h[0]}))},
-       {h: "Didn't collect their ghosts", get: p => hitsOf(p, 'Gravebound ran out').map(h => ({n: h[1], t: h[0]}))}]),
-     note: "Gloombomb players move out of the circle so nobody else is in it. Gravebound: collect your 3 Soul Fragments (ghosts) before it runs out."},
+     one: p => ({head: ['Time', ['What', 'l'], ['Who', 'l']], rows: [...dedupe(clipped(p), 2).flatMap(h0 => { const by = {};
+         clipped(p).filter(h => Math.abs(h[0] - h0[0]) < 2).forEach(h => { const k = bombOwners(p, h).join('|'); (by[k] ||= new Set()).add(h[1]); });
+         return Object.entries(by).map(([k, vs]) => ({t: h0[0], r: [T(h0[0]), `<td class="what bad">Hit by ${owned(k ? k.split('|') : [])}</td>`, PS([...vs])]})); }),
+       ...hitsOf(p, 'Gravebound ran out').map(h => ({t: h[0], r: [T(h[0]), B("Didn't collect their ghosts"), P(h[1])]})),
+       // Mythic: whose Gloombomb took a Spirit Shield stack off a Spiteful Soulcoiler (Taylor 2026-11-12)
+       ...shieldPops(p).filter(x => x.n).map(x => ({t: x.t, r: [T(x.t), `<td class="what good">Popped ${addLabel(p, x.u)}'s Spirit Shield${x.left ? ' (1 stack left)' : ' (broken)'}</td>`, P(x.n)]}))].sort((a, b) => a.t - b.t).map(x => x.r)}),
+     all: list => perPlayer(list, [{h: "Hit by another player's Gloombomb", get: p => dedupe(clipped(p).map(h => [h[0], h[1]]), 0).map(h => ({n: h[1], t: h[0]}))},
+       {h: "Didn't collect their ghosts", get: p => hitsOf(p, 'Gravebound ran out').map(h => ({n: h[1], t: h[0]}))},
+       ...(list.some(p => p.shieldev) ? [{h: 'Popped a Spirit Shield', cls: 'good', get: p => shieldPops(p).filter(x => x.n).map(x => ({n: x.n, t: x.t}))}] : [])]),
+     note: "Gloombomb players move out of the circle so nobody else is in it; on Mythic, two bombs on a Spiteful Soulcoiler break its Spirit Shield. Gravebound: collect your 3 Soul Fragments (ghosts) before it runs out."},
 
-    {id: 'kick', title: 'Wail of Terror and Eternal Nightfall',
-     one: p => kickOne(p, ['Wail of Terror', 'Eternal Nightfall']), all: list => kickAll(list, ['Wail of Terror', 'Eternal Nightfall']),
-     foot: list => { const r = list.reduce((a, p) => a + npcAuras(p, 'Consumed by Resentment').length, 0); return kickFoot(list, ['Wail of Terror', 'Eternal Nightfall']) + (r ? ` <b style="color:var(--crit)">${r} Spiteful Soulcoiler${r === 1 ? '' : 's'} reached full energy (can't be kicked).</b>` : ''); },
-     note: "Kick Wail of Terror late in the cast (each kick blinks the add) and kill the add before 100 energy. Eternal Nightfall counts as kicked when the Veil of Twilight is broken in time."},
+    {id: 'kick', title: 'Wail of Terror and Eternal Nightfall', nosort: true,
+     // one pull: a timeline (Taylor 2026-11-12); Overall: per cast, Eternal Nightfall judged by its Veil (broken = stopped, held = went off)
+     one: addTimeline, all: list => { const r = kickAll(list, ['Wail of Terror']), en = list.flatMap(nightfalls);
+       if (en.length) r.rows.push(['<td class="l">Eternal Nightfall</td>', N(en.length, ''), N(en.filter(e => e.res === 'broken').length, ''), N(en.filter(e => e.res === 'off').length)]);
+       return r; },
+     foot: list => { const r = list.reduce((a, p) => a + npcAuras(p, 'Consumed by Resentment').length, 0); return kickFoot(list, ['Wail of Terror']) + (r ? ` <b style="color:var(--crit)">${r} Spiteful Soulcoiler${r === 1 ? '' : 's'} reached full energy (can't be kicked).</b>` : ''); },
+     note: "Kick Wail of Terror late in the cast (each kick blinks the add) and kill the add before 100 energy. Eternal Nightfall counts as kicked when the Veil of Twilight is broken before the cast lands."},
 
-    {id: 'fang', title: 'Venomfang',
+    {id: 'fang', title: 'Venomfang', noAll: true,
      // every Venomfang (Taylor 2026-11-11): the targeted player, then "dispelled in X s by <dispeller>" or "not dispelled"
-     one: p => ({head: ['Time', ['Targeted', 'l'], ['Result', 'l']], rows: fangs(p).map(f => [T(f.t), P(f.n),
+     one: p => ({head: ['Time', ['Targeted', 'l', 'Who got Venomfang'], ['Result', 'l', 'How long until it was dispelled, and by whom (amber: over 6 s)']], rows: fangs(p).map(f => [T(f.t), P(f.n),
        f.by ? `<td class="l${f.s > 6 ? ' meh' : ''}">Dispelled in ${f.s.toFixed(1)} s by ${pname(f.by)}</td>` : '<td class="l bad">Not dispelled</td>'])}),
      all: list => perPlayer(list, [{h: 'Not dispelled', get: p => fangs(p).filter(f => !f.by).map(f => ({n: f.n, t: f.t}))}]),
      foot: list => { const d = list.flatMap(fangs).filter(f => f.by); return d.length ? `Dispelled after ${(d.reduce((a, f) => a + f.s, 0) / d.length).toFixed(1)} s on average.` : ''; },
      note: 'A poison DoT on several players: dispel it quickly.'},
+
+    {id: 'dtak', title: 'Axegrinder and Noxious Ground',
+     one: p => dtTable([p]), all: dtTable,
+     note: "Damage taken from the spinning axes and the altar's poison puddles (not the raid-wide pulse). Dodge the axes; step out of a puddle at once."},
 
     {id: 'frag', title: 'Fragments of Malacrass',
      one: p => ({head: ['Time', ['What', 'l']], rows: pulsesOf(p, 'Reclaim Essence').map(x => [T(x[0]), B("Fragment reached Zul'jan")])}),
@@ -390,8 +682,9 @@ const CFG = {
     'Soul Fragments': 1286837, 'Unworthy': 1312424, 'Axegrinder': 1283832, 'Noxious Ground': 1283290, 'Defiled Ground': 1298591, 'Gloombomb': 1310882,
     'Volatile Venom': 1282419, 'Coalesced Venom': 1282403, 'Venom Rupture': 1299838, 'Sever': 1299680, 'Soul Sever': 1286620, 'Blighted Sever': 1307279, 'Venomfang': 1282287,
     'Spiteful Soulcoiler': 1286441, 'Unnerving Fixation': 1285911, 'Deadly Venom': 1297338, 'Toxic Deluge': 1299960,
-    'Virulent Mutation': 1310544, 'Mutagenic Venom': 1310498, 'Malevolent Resonance': 1310732},
-  how: "Built from the Encounter Journal and spell data (wago.tools), Method's Heroic and Mythic guides, and Taylor's logs (Heroic only so far: the purple orbs, Mutagenic Venom, Malevolent Resonance and refixating ghosts are Mythic-only and not yet seen in a log). Orbs: every globule is placed where the log first shows it; a carrier's orb is the one that appears when their Volatile / Mutagenic Venom ends (initial = who carried it). Picked up = the nearest orb of that colour to where they stood. A frontal is drawn from Zul'jan toward the players it hit (35 yd Sever, 45 yd Blighted Sever, 60 degrees); the orbs inside it count as hit, and the log's Venom Rupture stacks give the exact number destroyed (shown on hover). Green orbs are drawn 3 yd across in radius (measured from pickups); purple 6 yd (Virulent Mutation and Mutagenic Venom radius, Blizzard hotfix Oct 13, 2026; was 8). An explosion = a purple orb overlapping another orb, a purple carrier within 6 yd of one, or 15+ Venom Rupture stacks at once with no frontal. Guillotine soakers: everyone's position when the axe landed. Ghost trails: the fixated player's path while fixated. Dreadmarch: the possessed player's path, with the CC players put on them. The room image is from raidstrats.gg.",
+    'Virulent Mutation': 1310544, 'Mutagenic Venom': 1310498, 'Malevolent Resonance': 1310732, 'Spirit Erasure': 1287722, 'Soulbinding': 1304032,
+    'Spirit Shield': 1309105, 'Unassailable': 1285847, 'Fangs of the Coiled Altar': 1282487, 'Defilement of the Coiled Altar': 1298381, 'Corrupted Toxin': 1298795},
+  how: "Built from the Encounter Journal and spell data (wago.tools), Method's Heroic and Mythic guides, and Taylor's logs (Heroic, and Mythic since Nov 11). Guillotine soakers: everyone's position when the axe landed. Ghost trails: the fixated player's path while fixated. Dreadmarch: the possessed player's path, with the CC players put on them. The room image is from raidstrats.gg.",
 };
 </script>
 <script src="boss.js"></script>

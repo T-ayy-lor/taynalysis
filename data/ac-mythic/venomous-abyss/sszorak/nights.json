@@ -249,6 +249,23 @@
     }
    },
    "updated": "2026-11-10T02:55:59+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/sszorak/WoWCombatLog-111626_202856.json",
+   "log": "WoWCombatLog-111626_202856.txt",
+   "date": "11/16/2026",
+   "diff": 15,
+   "pulls": 1,
+   "kill": true,
+   "best": null,
+   "byDiff": {
+    "15": {
+     "pulls": 1,
+     "kills": 1,
+     "best": null
+    }
+   },
+   "updated": "2026-11-17T02:54:15+00:00"
   }
  ]
 }

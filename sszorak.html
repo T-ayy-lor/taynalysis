@@ -564,6 +564,11 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 // ---- state
 const st = {k:20, R:8, frame:'room', healers:false, view:'avg', assign:true, rot:0, mir:false, sel:null, on:new Set(CASTS.filter(c=>c.side===1).map(c=>c.id)), preset:'first', sort:'drift', asc:true, tmpPull:DEF_SCOPE, mech:'vir', mapPull:DEF_SCOPE, sR:7, sBad:false, xset:'all'};
 try { const s = JSON.parse(localStorage.getItem('vir-ui')||'{}'); if (s.rot!=null) st.rot=s.rot; if (s.mir!=null) st.mir=s.mir; if (s.R) st.R=s.R; } catch(e){}
+// this viewer's picks before a reload (shared.js keepView, Taylor 2026-11-12); each is checked against the data when drawn
+const KEEP_ST = ['mapPull', 'tmpPull', 'mech', 'mechAuto', 'xset', 'preset', 'sel', 'healers', 'view', 'sort', 'asc', 'sBad'];
+const KEPT = keptView() || {};
+if (KEPT.st){ KEEP_ST.forEach(x => { if (KEPT.st[x] !== undefined) st[x] = KEPT.st[x]; }); if (Array.isArray(KEPT.st.on)) st.on = new Set(KEPT.st.on); }
+if (KEPT.cut != null) DEATH_CUT = KEPT.cut;
 function save(){ try{ localStorage.setItem('vir-ui', JSON.stringify({rot:st.rot,mir:st.mir,R:st.R})); }catch(e){} }
 
 const d2 = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
@@ -851,13 +856,11 @@ function judgeSurge(g){
 function surgePulls(){ return DATA.pulls.filter(p => mapPulls().has(p.n)); }
 // ---- the map's pulls: Latest (newest pull), one pull, or Overall, like every module on the other boss pages ----
 function mapPulls(){ const ps = DATA.pulls, v = st.mapPull;
-  return new Set((v === 'all' ? ps : v === 'latest' ? ps.slice(-1) : ps.filter(p => String(p.n) === v)).map(p => p.n)); }
+  return new Set((v === 'all' || v === 'night' ? ps : v === 'latest' ? ps.slice(-1) : ps.filter(p => String(p.n) === v)).map(p => p.n)); }
 const mapCasts = () => { const s = mapPulls(); return CASTS.filter(c => s.has(c.pull)); };
 function mapPullSelect(){
-  const ps = DATA.pulls, sel = $('mapPull');
-  const opts = [['latest', ps.length ? `Latest · Pull ${ps[ps.length - 1].n}` : 'Latest pull'], ...ps.slice().reverse().map(p => [String(p.n), pullLabel(p)]),
-    ['all', overallLabel(ps.length, viewDate(nights(), SITE.view))]];
-  if (!opts.some(o => o[0] === st.mapPull)) st.mapPull = DEF_SCOPE;
+  const ps = DATA.pulls, sel = $('mapPull'), opts = sszMenu();
+  if (ps.length && !opts.some(o => o[0] === st.mapPull)){ st.mapPull = DEF_SCOPE; if (st.mapPull === 'night' && !SZ_S.distinct) st.mapPull = 'all'; }   // checked once the pulls are in
   sel.innerHTML = opts.map(([v, tx]) => `<option value="${v}"${v === st.mapPull ? ' selected' : ''}>${esc(tx)}</option>`).join(''); sel.disabled = !ps.length;
   if (typeof syncPullSegs === 'function') syncPullSegs();
 }
@@ -1034,7 +1037,9 @@ const seg=(a,b,key,va,vb)=>{ $(a).onclick=()=>{st[key]=va;$(a).setAttribute('ari
 seg('hHide','hShow','healers',false,true);
 [['mVir', 'vir'], ['mSurge', 'surge'], ['mCross', 'cross']].forEach(([id, m]) => { $(id).onclick = () => { st.mech = m; st.mechAuto = false; render(); }; });
  seg('sAll','sBad','sBad',false,true);
-$('mapPull').onchange = e => { st.mapPull = e.target.value; render(); };
+// picking a pull (or Latest / Overall) on the map picks it for Tempest too, and the other way round (Taylor 2026-11-11: all pages)
+$('mapPull').onchange = e => holdPlace(e.target, () => { const was = dataView(); st.mapPull = st.tmpPull = e.target.value;
+  if (dataView() !== was) applyView(); else { render(); renderTempest(); renderTimeline(); } syncPullSegs(); });
 $('sR').oninput = e => { const v = parseFloat(e.target.value); if (v > 0){ st.sR = v; render(); } };
 $('stbl').addEventListener('click', e => { const tr = e.target.closest('tr[data-n]'); if (tr) pick(tr.dataset.n); }); seg('vAvg','vAll','view','avg','all'); seg('aHide','aShow','assign',false,true);
 const PRESETS = {all:c=>true, first:c=>c.side===1, second:c=>c.side===2};   // 1st = odd Virulences, 2nd = even ones (same side of the room)
@@ -1066,6 +1071,7 @@ document.fonts && document.fonts.ready.then(render);
 // ---- nights: <team data folder>/sszorak/nights.json lists every prog night; each night's data is in a file beside it ----
 const DIFF = {14:'Normal', 15:'Heroic', 16:'Mythic', 17:'LFR'};
 const SITE = { index:null, files:{}, data:null, view:null, err:null, diff:null };
+keepView(() => ({st: Object.assign(Object.fromEntries(KEEP_ST.map(x => [x, st[x]])), {on: [...st.on]}), view: SITE.view === SITE.autoView ? null : SITE.view, cut: DEATH_CUT}));
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const fmt = v => v>=1e9 ? (v/1e9).toFixed(2)+'B' : v>=1e6 ? (v/1e6).toFixed(2)+'M' : v>=1e3 ? (v/1e3).toFixed(1)+'K' : Math.round(v).toString();
 const nightKey = d => { const [m, dd, y] = d.split('/'); return `${y}-${m.padStart(2,'0')}-${dd.padStart(2,'0')}`; };
@@ -1084,15 +1090,31 @@ function combine(sets, diff){
   return {step:0.25, pulls, specs, updated};
 }
 // the chosen night's (or every night's) files; only the chosen difficulty's pulls are shown (the team's data stays its own either way)
-function viewSets(){
+function viewSets(view = SITE.view){
   const ns = nights(); if (!ns.length) return [];
-  const chosen = SITE.view === 'all' ? ns : [ns.find(n => n.key === SITE.view) || ns[ns.length - 1]];
+  const chosen = view === 'all' ? ns : [ns.find(n => n.key === view) || ns[ns.length - 1]];
   return chosen.flatMap(n => n.files.map(f => SITE.files[f.file]).filter(Boolean));
+}
+// Latest / Tonight / Overall (Taylor 2026-11-12; shared.js): the pulls behind the map and Tempest come from the night(s) picked
+// for Latest or one pull, from the night (All nights: the newest night with pulls) for 'night', from every night for 'all'.
+// Pull numbers are counted within that source, so the menus list the picked night(s)' pulls (sszMenu) and a pick switches back.
+function newestNight(){ const ns = nights(); for (let i = ns.length - 1; i >= 0; i--){ if (ns[i].files.some(f => { const D = SITE.files[f.file];
+  return D && (D.pulls || []).some(p => p.diff === SITE.diff && showPull(flagKey(D, p))); })) return ns[i].key; } return null; }
+function dataView(){ const v = st.mapPull; return v === 'all' ? 'all' : v === 'night' ? (SITE.view === 'all' ? newestNight() || 'all' : SITE.view) : SITE.view; }
+let SZ_S = {distinct: false, tonight: false, date: null};
+function sszMenu(){
+  const ns = nights(), view = combine(viewSets(SITE.view), SITE.diff).pulls, nk = SITE.view === 'all' ? newestNight() : SITE.view;
+  const night = nk ? combine(viewSets(nk), SITE.diff).pulls.length : 0, every = combine(viewSets('all'), SITE.diff).pulls.length;
+  const n = ns.find(x => x.key === nk), date = n ? n.date : null;
+  SZ_S = {distinct: night > 0 && night !== every, tonight: isTonight(date), date};
+  return [['latest', view.length ? `Latest · Pull ${view[view.length - 1].n}` : 'Latest pull'], ...view.slice().reverse().map(p => [String(p.n), pullLabel(p)]),
+    ...(SZ_S.distinct ? [['night', `${SZ_S.tonight ? 'Overall tonight' : dayDate(date) + ' · overall'} (${nightsN(night)})`]] : []),
+    ['all', SZ_S.distinct ? `Overall · all nights (${nightsN(every)})` : overallLabel(every, date)]];
 }
 function viewData(){
   const ns = nights(); if (!ns.length) return null;
   if (SITE.diff == null) SITE.diff = startDiff(allPulls());   // on load: the home page's pick (?diff=), else the newest pull's, else the team's usual one
-  const D = combine(viewSets(), SITE.diff);
+  const D = combine(viewSets(dataView()), SITE.diff);
   return D && {...D, pulls: D.pulls.map(p => cutPull(p, CUT_SPEC))};   // mechanics stop at the Nth death (meters keep the whole pull)
 }
 // "ignore events after N deaths" (shared.js cutPull): how each list in a pull is timed; dmg / heal / dispels stay whole.
@@ -1138,6 +1160,7 @@ function renderTimeline(){
     const b = e.target.closest('.blk:not(.ob)');
     if (SITE.view !== r.dataset.n){ SITE.view = r.dataset.n; st.tmpPull = st.mapPull = DEF_SCOPE; st.sel = null; }
     if (b) SITE.diff = +b.dataset.d;
+    if (b) st.tmpPull = st.mapPull = 'latest';   // a pull is numbered within the night(s) picked
     st.preset = st.preset || 'first'; applyView();
     const p = b && DATA.pulls.find(x => x.key === b.dataset.k); if (!p) return;
     const on = CASTS.filter(c => c.pull === p.n).map(c => c.id);
@@ -1157,6 +1180,8 @@ async function checkSite(){
     SITE.index = idx; SITE.err = null;
     // the newest night during raid hours, else all nights; a night picked this way follows a newer one when it appears
     // (a page left open from before tonight's first pull), but a night someone picked stays
+    // a night the viewer had picked before a reload comes back while it still exists (shared.js keepView)
+    if (KEPT.view && !SITE.view){ const ns0 = nights(); if (KEPT.view === 'all' ? ns0.length > 1 : ns0.some(n => n.key === KEPT.view)) SITE.view = KEPT.view; KEPT.view = null; }
     if (!SITE.view || SITE.view === SITE.autoView){ const v = startNight(nights()); if (SITE.view && v !== SITE.view) changed = true; SITE.view = SITE.autoView = v; }
     const act = await checkActivity();   // other bosses and trash on the timeline
     if (await refreshFlags('sszorak')) changed = true;   // pulls flagged with bad data
@@ -1171,7 +1196,7 @@ function renderNightSelect(){
   opts.push(['all', `All nights (${ns.length})`]);
   sel.innerHTML = opts.map(([v, t]) => `<option value="${v}"${v === SITE.view ? ' selected' : ''}>${esc(t)}</option>`).join('');
 }
-$('night').onchange = e => { SITE.view = e.target.value; st.preset = st.preset || 'first'; st.tmpPull = st.mapPull = DEF_SCOPE; st.sel = null; applyView(); };
+$('night').onchange = e => { SITE.view = e.target.value; st.preset = st.preset || 'first'; st.tmpPull = st.mapPull = SITE.view !== 'all' && DEF_SCOPE === 'all' ? 'night' : DEF_SCOPE; st.sel = null; applyView(); };   // one night: its own overall
 function setHeader(){ $('sub').textContent = ''; }   // the pull count lives on the difficulty buttons only
 function ago(ms){ const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; }
 function pullLabel(p){
@@ -1200,7 +1225,7 @@ const NOTES = {
         "Running count of hits through the pull for the whole raid. Hover or tap the graph to see who had been hit by then. Pick names below to add their lines; click Raid total to hide or show it."]};
 // same wording and order as the other pages: Latest, each pull (newest first), Overall
 const pullOpts = pulls => [['latest', pulls.length ? `Latest · Pull ${pulls[pulls.length - 1].n}` : 'Latest pull'], ...pulls.slice().reverse().map(p => [String(p.n), pullLabel(p)]), ['all', overallLabel(pulls.length, viewDate(nights(), SITE.view))]];
-const pickPulls = (pulls, v) => v === 'all' ? pulls : v === 'latest' ? pulls.slice(-1) : pulls.filter(p => String(p.n) === v);
+const pickPulls = (pulls, v) => v === 'all' || v === 'night' ? pulls : v === 'latest' ? pulls.slice(-1) : pulls.filter(p => String(p.n) === v);
 // keep each panel the same height whatever view or pull is picked, so the page doesn't jump
 function lockHeight(key, nAll, rowCls, which){
   const note = $(key + 'Note'); note.style.minHeight = '';
@@ -1251,16 +1276,16 @@ $('crossT').addEventListener('click', e => { const tr = e.target.closest('tr[dat
 // ---- a Latest / Overall switch beside each pull dropdown, like the other pages ----
 ['mapPull', 'tmpPull'].forEach(id => { const sel = $(id), ctl = document.createElement('div'), seg = document.createElement('div');
   ctl.className = 'ctl'; seg.className = 'seg mini'; seg.setAttribute('role', 'group'); seg.dataset.for = id;
-  seg.innerHTML = '<button type="button" data-v="latest">Latest</button><button type="button" data-v="all">Overall</button>';
+  seg.innerHTML = SCOPE_SEG;   // Latest / Tonight / Overall (shared.js)
   seg.querySelectorAll('button').forEach(b => b.onclick = () => { sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); });
   sel.parentNode.insertBefore(ctl, sel); ctl.append(seg, sel); });
-function syncPullSegs(){ document.querySelectorAll('.seg.mini[data-for]').forEach(s => { const v = $(s.dataset.for).value; s.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }); }
+function syncPullSegs(){ document.querySelectorAll('.seg.mini[data-for]').forEach(s => scopeSeg(s, $(s.dataset.for).value, SZ_S)); }
 
 function renderTempest(){
   const box = $('tempest'), sel = $('tmpPull'), pulls = (SITE.data && SITE.data.pulls) || [];
   if (pulls.length){
-    const opts = pullOpts(pulls, `Overall · all ${pulls.length} pulls`);
-    if (!opts.some(o => o[0] === st.tmpPull)) st.tmpPull = 'all';
+    const opts = sszMenu();
+    if (!opts.some(o => o[0] === st.tmpPull)) st.tmpPull = st.mapPull;
     sel.innerHTML = opts.map(([v, t]) => `<option value="${v}"${v === st.tmpPull ? ' selected' : ''}>${esc(t)}</option>`).join(''); sel.disabled = false;
   } else { sel.innerHTML = ''; sel.disabled = true; }
   const list = pickPulls(pulls, st.tmpPull);
@@ -1381,7 +1406,8 @@ const rerender = () => renderTempest();
   new ResizeObserver(() => { const G = GR[key], w = $(G.panel).clientWidth; if (G.view === 'graph' && Math.abs(w - (G.w || 0)) > 8) rerender(key); }).observe($(GR[key].panel));
 });
 new MutationObserver(() => { if (GR.tmp.view === 'graph') renderTempest(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
-$('tmpPull').onchange = e => { st.tmpPull = e.target.value; renderTempest(); renderTimeline(); syncPullSegs(); };
+$('tmpPull').onchange = e => holdPlace(e.target, () => { const was = dataView(); st.tmpPull = st.mapPull = e.target.value;
+  if (dataView() !== was) applyView(); else { render(); renderTempest(); renderTimeline(); } syncPullSegs(); });
 
 applyView(); checkSite();
 // boss picker in the title: each boss has its own page

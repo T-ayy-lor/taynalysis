@@ -76,22 +76,26 @@ const N = (v, cls = 'bad', fmt) => `<td class="num${v ? (cls ? ' ' + cls : '') :
 const V = (v, cls = '') => `<td class="num${cls ? ' ' + cls : ''}">${v}</td>`;   // a plain value
 const X = (html, cls = '') => `<td class="wr${cls ? ' ' + cls : ''}">${html}</td>`;   // text that wraps
 const B = s => `<td class="what bad">${esc(s)}</td>`;                     // what went wrong, in red
-// per-player counts over the pulls shown: cols = [{h, get: p => [{n, t}]}]; players with nothing don't show
+// per-player counts over the pulls shown: cols = [{h, get: p => [{n, t, k}]}]; players with nothing don't show.
+// plain: a neutral count (no colour, sorts only after the failure columns); hover = its k labels counted ("3 green, 1 purple")
 function perPlayer(list, cols, first = ['Player', 'l']){
-  const R = {}, row = n => (R[n] ||= cols.map(() => ({c: 0, t: []})));
-  list.forEach(p => cols.forEach((col, i) => col.get(p).forEach(x => { const r = row(x.n)[i]; r.c += x.c || 1; if (x.t != null) r.t.push((list.length > 1 ? 'pull ' + p.seq + ' ' : '') + mss(x.t)); })));
-  const rows = Object.entries(R).sort((a, b) => b[1].reduce((s, x) => s + x.c, 0) - a[1].reduce((s, x) => s + x.c, 0) || byRoster(a[0], b[0]));
+  const R = {}, row = n => (R[n] ||= cols.map(() => ({c: 0, t: [], k: {}})));
+  list.forEach(p => cols.forEach((col, i) => col.get(p).forEach(x => { const r = row(x.n)[i]; r.c += x.c || 1; if (x.k) r.k[x.k] = (r.k[x.k] || 0) + 1;
+    else if (x.t != null) r.t.push((list.length > 1 ? 'pull ' + p.seq + ' ' : '') + mss(x.t)); })));
+  const sum = (r, plain) => r.reduce((s, x, i) => s + (!!cols[i].plain === plain ? x.c : 0), 0);
+  const rows = Object.entries(R).sort((a, b) => sum(b[1], false) - sum(a[1], false) || sum(b[1], true) - sum(a[1], true) || byRoster(a[0], b[0]));
+  const tip = x => Object.keys(x.k).length ? Object.entries(x.k).map(([k, c]) => `${c} ${k}`).join(', ') : x.t.join(', ');
   return {head: [first, ...cols.map(c => c.h)],
-    rows: rows.map(([n, r]) => [P(n), ...r.map((x, i) => `<td class="num${x.c ? ' ' + (cols[i].cls || 'bad') : ' dim'}"${x.t.length ? ` title="${esc(x.t.join(', '))}"` : ''}>${x.c}</td>`)])};
+    rows: rows.map(([n, r]) => [P(n), ...r.map((x, i) => `<td class="num${x.c ? (cols[i].plain ? '' : ' ' + (cols[i].cls || 'bad')) : ' dim'}"${tip(x) ? ` title="${esc(tip(x))}"` : ''}>${x.c}</td>`)])};
 }
 // kicks for some casts: one pull lists every missed one; Overall counts per cast
 const kicksOf = (p, casts) => (p.kicks || []).filter(k => casts.includes(k[2]));
-const kickOne = (p, casts) => ({head: ['Time', ['Missed kick', 'l'], ['From', 'l']],
+const kickOne = (p, casts) => ({head: [['Time', '', 'When the cast started'], ['Missed kick', 'l', 'A cast that should have been interrupted and went off'], ['From', 'l', 'The add or boss that cast it']],
   rows: kicksOf(p, casts).filter(k => k[3] === 'missed').map(k => [T(k[0]), B(k[2]), `<td class="l">${esc(k[1])}</td>`])});
 function kickAll(list, casts){
   const C = {}; casts.forEach(c => { C[c] = {n: 0, k: 0, m: 0}; });
   list.forEach(p => kicksOf(p, casts).forEach(k => { const r = C[k[2]]; r.n++; if (k[3] === 'kicked') r.k++; if (k[3] === 'missed') r.m++; }));
-  return {head: [['Cast', 'l'], 'Casts', 'Kicked', 'Missed'], rows: Object.entries(C).map(([c, r]) => [`<td class="l">${esc(c)}</td>`, N(r.n, ''), N(r.k, ''), N(r.m)])};
+  return {head: [['Cast', 'l'], ['Casts', '', 'Times it was cast'], ['Kicked', '', 'Interrupted'], ['Missed', '', 'Went off without being interrupted']], rows: Object.entries(C).map(([c, r]) => [`<td class="l">${esc(c)}</td>`, N(r.n, ''), N(r.k, ''), N(r.m)])};
 }
 function kickFoot(list, casts){
   const all = list.flatMap(p => kicksOf(p, casts)), kicked = all.filter(k => k[3] === 'kicked'), by = {};
@@ -105,7 +109,10 @@ function kickFoot(list, casts){
 const panelHead = (title, s) => `<div class="ph"><h2>${title}</h2><select class="scope" data-s="${s}" aria-label="Pulls to show"></select></div>`;
 // the map overlays come from the modules: one per mechanic where where-it-happened matters
 // overlay.key() is its legend; CFG.overlays: map-only overlays that belong to no table (each with its own id)
-const OVERLAYS = [...CFG.modules.filter(m => m.overlay).map(m => Object.assign({diffs: m.diffs}, m.overlay, {id: m.id})), ...(CFG.overlays || [])];
+// a card's overlay button gets the Wowhead tooltip of the ability its card is about (the longest ability name in the card's title),
+// unless it names its own spell (Taylor 2026-11-12: "make all the filters have real tooltips")
+const abilityIn = title => { const n = Object.keys(CFG.abilities || {}).filter(k => title && title.includes(k)).sort((a, b) => b.length - a.length)[0]; return n ? CFG.abilities[n] : null; };
+const OVERLAYS = [...CFG.modules.filter(m => m.overlay).map(m => Object.assign({diffs: m.diffs, spell: abilityIn(m.title)}, m.overlay, {id: m.id})), ...(CFG.overlays || [])];
 function buildPage(){
   const opts = BOSSES.filter(b => b.page && (!b.test || SHOW_UNTESTED || b.page === CFG.slug)).map(b => `<option value="${b.page}"${b.page === CFG.slug ? ' selected' : ''}>${esc(b.name)}</option>`).join('');
   const ovs = OVERLAYS;
@@ -137,9 +144,9 @@ function buildPage(){
     <div class="panel mpanel">
       ${panelHead('Map', 'map')}
       <div class="mapbox" id="mapbox"><div id="mapsvg"></div><div class="tip" id="tip" hidden></div></div>
-      <div class="seg ovseg" id="ovSeg" role="group" aria-label="Map overlay">${ovs.map(o => `<button type="button" data-ov="${o.id}">${esc(o.label)}</button>`).join('')}</div>
+      <div class="seg ovseg" id="ovSeg" role="group" aria-label="Map overlay">${ovs.map(o => `<button type="button" data-ov="${o.id}"${o.tip ? ` title="${esc(o.tip)}"` : ''}>${o.spell ? whLink(o.spell, esc(o.label)) : esc(o.label)}</button>`).join('')}</div>
       <div class="seg ovseg ovsub" id="ovSub" role="group" aria-label="Which set" hidden></div>
-      <div class="seg mini sptog" id="spotTog" hidden><button type="button" aria-pressed="true">Assigned spots</button></div>
+      <div class="seg mini sptog" id="spotTog" hidden><button type="button" aria-pressed="false" title="Show the assigned drop spots for this set (rings at each orb's size), each with a dashed line to the nearest orb of its colour that was dropped. Only for you, remembered in this browser.">Assigned spots</button></div>
       <div class="key" id="mapKey"></div>
       <div id="spotEd"></div>
       <div id="calEd"></div>
@@ -161,8 +168,15 @@ document.documentElement.dataset.theme = 'dark';   // dark only: the light theme
 
 // ---- view state ----
 const SCOPES = ['map', ...CFG.modules.map(m => m.id)];
+// cards that only make sense for one pull (m.noAll: no Overall; Taylor 2026-11-11 on Venomfang: "this isnt necessary for overall")
+const NOALL = new Set(CFG.modules.filter(m => m.noAll).map(m => m.id));
 const OVS = OVERLAYS.map(o => o.id);
-const st = {scope: Object.fromEntries(SCOPES.map(k => [k, DEF_SCOPE])), ov: OVS[0], diff: null, ovSet: {}};   // scope: 'latest', 'all' or a pull's key; ovSet: overlay id -> set picked
+const st = {scope: Object.fromEntries(SCOPES.map(k => [k, DEF_SCOPE])), ov: OVS[0], diff: null, ovSet: {}, ovMulti: {}};   // scope: 'latest', 'all' or a pull's key; ovSet: overlay id -> set picked
+const KEPT = keptView() || {};   // this viewer's picks before a reload (shared.js keepView, Taylor 2026-11-12)
+if (KEPT.scope) SCOPES.forEach(k => { if (KEPT.scope[k]) st.scope[k] = KEPT.scope[k]; });   // checked against the pulls when drawn
+if (KEPT.cut != null) DEATH_CUT = KEPT.cut;
+if (KEPT.ovSet) st.ovSet = KEPT.ovSet; if (KEPT.ovMulti) st.ovMulti = KEPT.ovMulti;   // overlay set picked (checked against the sets on the map when drawn)
+
 try { const v = JSON.parse(localStorage.getItem(CFG.slug + '-view') || '{}'); if (OVS.includes(v.ov)) st.ov = v.ov; } catch (e) {}
 const saveView = () => { try { localStorage.setItem(CFG.slug + '-view', JSON.stringify({ov: st.ov})); } catch (e) {} };
 
@@ -185,8 +199,8 @@ function nights(){
 }
 // "ignore events after N deaths" (shared.js cutPull): how each list in a pull is timed
 const CUT_SPEC = {casts: 'dict:num', ctgt: 'dict:row', kicks: 'row', auras: 'dict:at:1', npc: 'at:3', hits: 'row', pulses: 'dict:row',
-  spawns: 'row', adds: 'row', deaths: 'row', drops: 'row'};
-function viewPulls(ns){ return (SITE.view === 'all' ? ns.flatMap(n => n.pulls) : ((ns.find(n => n.key === SITE.view) || {}).pulls || [])).map(p => cutPull(p, CUT_SPEC)); }
+  spawns: 'row', adds: 'row', deaths: 'row', drops: 'row', dtaken: 'dict:row'};
+function viewPulls(ns, v = SITE.view){ return (v === 'all' ? ns.flatMap(n => n.pulls) : ((ns.find(n => n.key === v) || {}).pulls || [])).map(p => cutPull(p, CUT_SPEC)); }
 // checked every few seconds; the page only redraws when something actually changed
 async function checkSite(){
   let changed = !SITE.index; const err0 = SITE.err;
@@ -197,6 +211,8 @@ async function checkSite(){
     SITE.index = idx; SITE.err = null;
     // the newest night during raid hours, else all nights; a night picked this way follows a newer one when it appears
     // (a page left open from before tonight's first pull), but a night someone picked stays
+    // a night the viewer had picked before a reload comes back while it still exists (shared.js keepView)
+    if (KEPT.view && !SITE.view){ const ns0 = nights(); if (KEPT.view === 'all' ? ns0.length > 1 : ns0.some(n => n.key === KEPT.view)) SITE.view = KEPT.view; KEPT.view = null; }
     if (!SITE.view || SITE.view === SITE.autoView){ const v = startNight(nights()); if (SITE.view && v !== SITE.view) changed = true; SITE.view = SITE.autoView = v; }
   } catch (e) {
     SITE.err = /404/.test(String(e)) ? null : 'Could not load the data; trying again in a few seconds.';
@@ -282,37 +298,62 @@ const keyCross = c => `<svg width="12" height="12" viewBox="0 0 12 12"><path d="
 //   {mark: 'dot' (default) | 'cross' | 'hollow' | 'diamond', pos, color}
 //   {mark: 'orb', pos, r, color (outline), letter, lc (letter colour)}   a globule with its dropper's initial
 //   {mark: 'cone', pos, dir (radians, atan2 of the log's dY, dX), len, deg, color}   a frontal
-//   {mark: 'trail', pts: [[x, y]...], color, w}   someone's path      {mark: 'ring', pos, r, color}
+//   {mark: 'trail', pts: [[x, y]...], color, w}   someone's path (overlays may set spell: a Wowhead tooltip on their buttons)
+//   {mark: 'boss', pos, letter, op | faded}   where a boss stood      {mark: 'ring', pos, r, color}
 // every mark may have tip (hover text), n (player), t (time in the pull)
-const LAYER = {cone: 0, ring: 1, trail: 2, orb: 3, hollow: 4, dot: 4, diamond: 4, cross: 5};
+const LAYER = {cone: 0, ring: 1, trail: 2, orb: 3, hollow: 4, dot: 4, diamond: 4, cross: 5, boss: 5};
 function markSvg(m, tip){
   const ppy = CFG.map.cal.ppy, dt = tip ? ` data-tip="${esc(tip)}"` : '';
+  if (m.mark === 'trail' && (m.face || m.fk)){ const pts = (m.pts || []).map(toMap); if (pts.length < 2) return '';
+    // a trail that can be clicked (overlay focus) and / or shows which way its player faced: [[x, y, facing]...] (radians, the
+    // log's convention, like a frontal's dir) as small arrowheads along it (Taylor 2026-11-12)
+    const xy = q => q[0].toFixed(1) + ',' + q[1].toFixed(1), line = pts.map(xy).join(' '), w = (m.w || 2) * MK;
+    // m.ops (one per point, 0-1): the path drawn in pieces whose strength follows time (Ghosts); else one line
+    let body = `<polyline points="${line}" fill="none" stroke="${m.color}" stroke-width="${w.toFixed(1)}" stroke-opacity=".85" stroke-linejoin="round" stroke-linecap="round"${m.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+    if (m.ops && m.ops.length === pts.length){ body = ''; let i = 0;
+      while (i < pts.length - 1){ const lv = Math.round(m.ops[i] * 10) / 10; let j = i + 1; while (j < pts.length - 1 && Math.round(m.ops[j] * 10) / 10 === lv) j++;
+        body += `<polyline points="${pts.slice(i, j + 1).map(xy).join(' ')}" fill="none" stroke="${m.color}" stroke-width="${w.toFixed(1)}" stroke-opacity="${(0.9 * lv).toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`; i = j; } }
+    const heads = (m.face || []).map(([x, y, f, o]) => { const a = toMap([x, y]), b = toMap([x + Math.cos(f), y + Math.sin(f)]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+      return `<path transform="translate(${a[0].toFixed(1)} ${a[1].toFixed(1)}) rotate(${ang.toFixed(0)}) scale(${MK.toFixed(2)})" d="M7 0L-3 -4.5L-1 0L-3 4.5Z" fill="${m.color}" stroke="#000" stroke-width="1" stroke-linejoin="round"${o != null ? ` opacity="${Math.max(0.35, o).toFixed(2)}"` : ''}/>`; }).join('');
+    return `<g class="ftrail"${m.fk ? ` data-fn="${esc(m.n)}" data-fk="${esc(m.fk)}"` : ''}${dt}><polyline points="${line}" fill="none" stroke="transparent" stroke-width="${(12 * MK).toFixed(1)}"/>${body}${heads}</g>`; }
   if (m.mark === 'trail'){ const pts = (m.pts || []).map(toMap); if (pts.length < 2) return '';
     return `<polyline points="${pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="none" stroke="${m.color}" stroke-width="${((m.w || 2) * MK).toFixed(1)}" stroke-opacity=".85" stroke-linejoin="round" stroke-linecap="round"${m.dash ? ' stroke-dasharray="5 4"' : ''}${dt}/>`; }
   if (m.mark === 'cone'){ const h = (m.deg || 60) * Math.PI / 360, n = 10, P = [m.pos];
     for (let i = 0; i <= n; i++){ const a = m.dir - h + 2 * h * i / n; P.push([m.pos[0] + m.len * Math.cos(a), m.pos[1] + m.len * Math.sin(a)]); }
-    return `<polygon points="${P.map(toMap).map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="${m.color}" fill-opacity=".13" stroke="${m.color}" stroke-width="${(1.6 * MK).toFixed(1)}" stroke-opacity=".9"${dt}/>`; }
+    const k = m.op != null ? m.op : 1;   // m.op: a frontal drawn as strong as the moment it landed (Ghosts)
+    return `<polygon points="${P.map(toMap).map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="${m.color}" fill-opacity="${m.op != null ? (0.04 + 0.14 * k).toFixed(2) : '.13'}" stroke="${m.color}" stroke-width="${(1.6 * MK).toFixed(1)}" stroke-opacity="${(0.9 * k).toFixed(2)}"${dt}/>`; }
   const [x, y] = toMap(m.pos);
   if (x < -40 || y < -40 || x > MAPW + 40 || y > MAPW + 40) return '';
+  // a boss: gold square with its initial (m.letter); m.op / m.faded draw it fainter
+  if (m.mark === 'boss'){ const R = 8 * MK, o = m.faded ? 0.5 : m.op != null ? Math.max(0.45, m.op) : 1;
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"${dt}${o < 1 ? ` opacity="${o.toFixed(2)}"` : ''}><rect x="${-R}" y="${-R}" width="${2 * R}" height="${2 * R}" rx="${(2.5 * MK).toFixed(1)}" fill="#1a1012" stroke="#f0b44c" stroke-width="${(1.8 * MK).toFixed(1)}"/>` +
+      `<text text-anchor="middle" dy="0.36em" font-size="${(11 * MK).toFixed(1)}" font-weight="800" fill="#f0b44c">${esc(m.letter || '?')}</text></g>`; }
   if (m.mark === 'ring') return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(m.r * ppy).toFixed(1)}" fill="none" stroke="${m.color}" stroke-width="${(1.4 * MK).toFixed(1)}" stroke-dasharray="4 3"${dt}/>`;
-  if (m.mark === 'orb'){ const R = Math.max(m.r * ppy, 7 * MK);
-    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"${dt}><circle r="${R.toFixed(1)}" fill="#0b0f1e" fill-opacity=".72" stroke="${m.color}" stroke-width="${(2.2 * MK).toFixed(1)}"/>` +
-      (m.letter ? `<text text-anchor="middle" dy="0.36em" font-size="${(Math.min(R * 1.25, 13 * MK)).toFixed(1)}" font-weight="700" fill="${m.lc || '#fff'}">${esc(m.letter)}</text>` : '') + '</g>'; }
+  // a fixed-size marker (Taylor 2026-11-11: drawn at the orb's real size they were "too big"); a bigger orb gets a slightly bigger marker
+  if (m.mark === 'orb'){ const R = (m.r > 4 ? 9 : 7.5) * MK;
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"${dt}${m.faded ? ' opacity=".35"' : ''}><circle r="${R.toFixed(1)}" fill="${m.missed ? '#b3261e' : '#0b0f1e'}" fill-opacity="${m.missed ? '.9' : '.72'}" stroke="${m.faded ? '#9aa0b4' : m.color}" stroke-width="${(2.2 * MK).toFixed(1)}"/>` +
+      (m.letter ? `<text text-anchor="middle" dy="0.36em" font-size="${(Math.min(R * 1.25, 13 * MK)).toFixed(1)}" font-weight="700" fill="${m.lc || '#fff'}"${m.missed ? ' stroke="#000" stroke-width="2.4" paint-order="stroke"' : ''}>${esc(m.letter)}</text>` : '') + '</g>'; }
   if (m.mark === 'cross') return cross(x, y, m.color || '#ff5a4a', tip || '');
   if (m.mark === 'hollow') return `<g ${at(x, y)}${dt}><circle r="12" fill="transparent"/><circle r="6" fill="none" stroke="#000" stroke-width="4"/><circle r="6" fill="none" stroke="${m.color}" stroke-width="2.2"/></g>`;
   if (m.mark === 'diamond') return `<g ${at(x, y)}${dt}><circle r="11" fill="transparent"/><path d="M0 -6L6 0L0 6L-6 0Z" fill="${m.color}" stroke="#000" stroke-width="1.4"/></g>`;
   return dot(x, y, m.color || (m.n ? color(m.n) : '#d8d2cf'), tip || '');
 }
 const curSet = ov => ov && ov.sets ? st.ovSet[ov.id] : null;
+// overlays with focus: true (Taylor 2026-11-12, Ghosts): clicking a trail, or a player's name in that overlay's table, shows only that
+// player's marks; clicking the same trail again shows only that one trail; again = everyone. Marks carry n (player) or ns (players),
+// trails also k (which one); marks without a player (frontals) always stay. Facing arrows only on a single pull.
+const FOCUS = Object.assign({n: null, k: null}, KEPT.focus || {});
 function renderMap(list, all){
   if (SPOTS.drag) return;   // mid-drag: the dragged spot is moved directly; the map redraws when it's let go
   const w = $('mapbox').clientWidth || 600; MK = Math.max(1, Math.min(2, 520 / w));
   const ov = OVERLAYS.find(o => o.id === st.ov);
   // set buttons under the overlay buttons (each orb set, each Guillotine, each Dreadmarch...)
   const sets = ov && ov.sets ? ov.sets(list) : [];
-  if (ov && ov.sets && !sets.some(x => String(x.k) === String(st.ovSet[ov.id]))) st.ovSet[ov.id] = sets.length ? sets[0].k : null;
+  if (ov && ov.sets && !sets.some(x => String(x.k) === String(st.ovSet[ov.id]))) st.ovSet[ov.id] = sets.length ? (ov.defaultSet ? ov.defaultSet(sets, list) : sets[0].k) : null;
+  // overlays with allOnOverall (Ghosts): switching between one pull and several (Overall) goes back to that view's default set
+  if (ov && ov.allOnOverall && sets.length){ const multi = list.length > 1; if (st.ovMulti[ov.id] !== undefined && st.ovMulti[ov.id] !== multi) st.ovSet[ov.id] = ov.defaultSet(sets, list); st.ovMulti[ov.id] = multi; }
   const sub = $('ovSub'); sub.hidden = !sets.length;
-  const subHtml = sets.map(x => `<button type="button" data-set="${esc(x.k)}" aria-pressed="${String(String(x.k) === String(st.ovSet[ov.id]))}">${esc(x.label)}</button>`).join('');
+  const subHtml = sets.map(x => `<button type="button" data-set="${esc(x.k)}" aria-pressed="${String(String(x.k) === String(st.ovSet[ov.id]))}"${ov.setTip ? ` title="${esc(ov.setTip(x.k))}"` : ''}>${ov.spell ? whLink(ov.spell, esc(x.label)) : esc(x.label)}</button>`).join('');
   if (sub.innerHTML !== subHtml) sub.innerHTML = subHtml;
   const set = curSet(ov);
   // assigned spots for the overlay: the newest pull's (one pull: that pull's), the ones in force now when there's no pull,
@@ -322,10 +363,17 @@ function renderMap(list, all){
   const spotSet = !kinds ? {} : edit ? SPOTS.draft : list.length ? spotsFor(list[list.length - 1]) : spotsNow(st.diff);
   const [rings, labels] = kinds ? spotRings(spotSet, kinds, spotG(ov, set), edit) : ['', ''];
   const layers = [[], [], [], [], [], []];
-  if (ov && (!ov.sets || set != null)) list.forEach(p => { const ms = ov.get(p, set) || [];
+  const foc = ov && ov.focus && FOCUS.n ? FOCUS : null;
+  const keep = (m, p) => !foc || (!m.n && !m.ns) || ((m.n === foc.n || (m.ns || []).includes(foc.n)) && (!foc.k || (m.k != null && p.key + '|' + m.k === foc.k) || (m.ks || []).some(k => p.key + '|' + k === foc.k)));
+  const shown = ov && (!ov.sets || set != null) ? list.map(p => [p, (ov.get(p, set, list) || []).filter(m => keep(m, p))]) : [], spans = spansNights(list);
+  shown.forEach(([p, ms]) => {
     ms.forEach(m => {
       if (!m.pos && !m.pts) return;
-      const tip = m.tip ? m.tip + (m.t != null ? `<br>${all ? 'pull ' + p.seq + ', ' : ''}${mss(m.t)}` : '') : '';
+      // one pull: every path shows its facing arrows, however many; several pulls (Tonight / Overall): no arrows, thinner paths (Taylor 2026-11-12)
+      if (ov.focus && m.mark === 'trail' && m.k != null) m = Object.assign({}, m, {fk: p.key + '|' + m.k, face: list.length === 1 ? m.face : null, w: list.length === 1 ? m.w : 1.1});
+      // several pulls on the map: every tip says which pull (and night, across nights), trails too (Taylor 2026-11-12)
+      const at = all ? `${spans ? dayDate(p.night) + ' · ' : ''}pull ${p.seq}` : '';
+      const tip = m.tip ? m.tip + (m.t != null ? `<br>${at ? at + ', ' : ''}${mss(m.t)}` : at ? `<br>${at}` : '') : '';
       layers[LAYER[m.mark || 'dot']].push(markSvg(m, tip)); });
     // spots shown (not while editing): a dashed line from each assigned spot to the nearest orb of its colour a player dropped in
     // this set, using the spots in force for that pull (Taylor 2026-11-11)
@@ -339,12 +387,14 @@ function renderMap(list, all){
   $('mapsvg').innerHTML = `<svg class="${dens.trim()}${edit ? ' editing' : ''}" viewBox="0 0 ${MAPW} ${MAPW}" role="img" aria-label="${esc(CFG.name)} room"><image href="${CFG.map.src}" x="0" y="0" width="${MAPW}" height="${MAPW}"/>${edit ? marks + rings + labels : rings + marks + labels}</svg>`;
   $('tip').hidden = true;
   $('ovSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ov === st.ov)));
-  $('mapKey').innerHTML = `${ov ? ov.key(set) : ''}<span class="hint">Hover a mark for details</span>`;
+  const focTxt = foc ? `<span class="focus">Only ${pname(foc.n)}${foc.k ? ' · one trail' : ''} <button type="button" id="focusAll">Show everyone</button></span>` : '';
+  $('mapKey').innerHTML = `${ov ? ov.key(set) : ''}${focTxt}<span class="hint">${ov && ov.focus ? 'Click a trail or a name in the table to show only theirs' : 'Hover a mark for details'}</span>`;
+  const fa = $('focusAll'); if (fa) fa.onclick = () => { FOCUS.n = FOCUS.k = null; render(); };
   renderSpotEd(ov, set);
   renderCalEd();
 }
 // the assigned spots can be hidden (a per-browser switch beside the set buttons)
-let SHOW_SPOTS = true; try { SHOW_SPOTS = localStorage.getItem(CFG.slug + '-spots') !== 'off'; } catch (e) {}
+let SHOW_SPOTS = false; try { SHOW_SPOTS = localStorage.getItem(CFG.slug + '-spots') === 'on'; } catch (e) {}   // off unless turned on (Taylor 2026-11-11)
 $('spotTog').querySelector('button').onclick = () => { SHOW_SPOTS = !SHOW_SPOTS; try { localStorage.setItem(CFG.slug + '-spots', SHOW_SPOTS ? 'on' : 'off'); } catch (e) {} render(); };
 
 // ---- Line up the map (admin only): nudge where the log's positions sit on the room image. Buttons move them north / south /
@@ -398,7 +448,21 @@ function renderCalEd(){
     tip.style.left = Math.max(4, x) + 'px'; tip.style.top = Math.max(4, y) + 'px'; };
   box.addEventListener('pointermove', show); box.addEventListener('pointerdown', show);
   box.addEventListener('pointerleave', () => { tip.hidden = true; });
+  // focus: click a trail = only that player; the same trail again = only that trail; again = everyone; the map's empty floor = everyone
+  box.addEventListener('click', e => { const ov = OVERLAYS.find(o => o.id === st.ov); if (!ov || !ov.focus || editingSpots()) return;
+    const g = e.target.closest('[data-fk]');
+    if (!g){ if (e.target.closest('svg') && FOCUS.n){ FOCUS.n = FOCUS.k = null; render(); } return; }
+    const n = g.dataset.fn, k = g.dataset.fk;
+    if (FOCUS.n !== n){ FOCUS.n = n; FOCUS.k = null; } else if (FOCUS.k !== k && !FOCUS.k){ FOCUS.k = k; } else if (FOCUS.k === k){ FOCUS.n = FOCUS.k = null; } else FOCUS.k = k;
+    render(); });
 })();
+// a player's name in a table whose overlay has focus (Ghosts): show that overlay with only that player (again = everyone)
+document.addEventListener('click', e => { const pn = e.target.closest('td .pn'); if (!pn) return;
+  const panel = pn.closest('.panel'), m = panel && CFG.modules.find(x => x.id + 'P' === panel.id), ov = m && OVERLAYS.find(o => o.id === m.ov);
+  if (!ov || !ov.focus) return;
+  const n = pn.textContent.trim();
+  if (st.ov === ov.id && FOCUS.n === n && !FOCUS.k){ FOCUS.n = null; } else { st.ov = ov.id; saveView(); FOCUS.n = n; FOCUS.k = null; }
+  render(); });
 $('ovSeg').querySelectorAll('button').forEach(b => b.onclick = () => { st.ov = b.dataset.ov; saveView(); SPOTS.sel = null; render(); });
 $('ovSub').addEventListener('click', e => { const b = e.target.closest('button[data-set]'); if (!b) return;
   const ov = OVERLAYS.find(o => o.id === st.ov); if (!ov) return;
@@ -495,10 +559,14 @@ async function saveSpots(){
 // ---- the modules: each one mechanic; one pull or Overall ----
 function renderModule(m, list){
   const r = list.length === 1 ? m.one(list[0]) : m.all(list);
-  const head = '<tr>' + r.head.map((h, i) => { const [s, c] = Array.isArray(h) ? h : [h, '']; return `<th${c === 'l' ? ` class="l${i === r.head.length - 1 || i === 1 ? ' fill' : ''}"` : ''}>${esc(s)}</th>`; }).join('') + '</tr>';
+  // a heading may carry a hover explanation: ['Title', 'l' or '', 'what this column means'] (Taylor 2026-11-11: more tooltips)
+  const head = '<tr>' + r.head.map((h, i) => { const [s, c, tip] = Array.isArray(h) ? h : [h, '']; return `<th${c === 'l' ? ` class="l${i === r.head.length - 1 || i === 1 ? ' fill' : ''}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}>${esc(s)}</th>`; }).join('') + '</tr>';
   const blank = '<tr>' + r.head.map((h, i) => (Array.isArray(h) && h[1] === 'l') ? '<td class="l dim">—</td>' : `<td class="num dim">${i ? '0' : '–'}</td>`).join('') + '</tr>';
   // a row that is a string is a section heading spanning the table (modules with sections aren't sortable: m.nosort)
   const T0 = $(m.id + 'T'); T0.classList.toggle('nosort', !!m.nosort);
+  // a card with no rows for these pulls, or no pulls at all, is hidden (Taylor 2026-11-11); an admin still sees the cards that
+  // hold an editor (Edit orb pickers, Edit soak groups), so groups can be set before the first pull
+  m._has = (list.length > 0 && r.rows.some(x => typeof x !== 'string')) || (!!m.edit && isEditor());
   T0.innerHTML = head + (r.rows.length ? r.rows.map(x => typeof x === 'string' ? `<tr class="subh"><td colspan="${r.head.length}">${x}</td></tr>` : '<tr>' + x.join('') + '</tr>').join('') : blank);
   $(m.id + 'N').innerHTML = [m.foot ? m.foot(list) : '', m.note || ''].filter(Boolean).join(' ');
 }
@@ -507,12 +575,17 @@ function renderModule(m, list){
 // (modules with ov: '<overlay id>'); the others keep their order
 let PLACED = '';
 function placeModules(){
-  const vis = m => !m.diffs || m.diffs.split(',').includes(String(st.diff));
-  const rel = CFG.modules.filter(m => m.ov === st.ov && vis(m));
-  const order = [...rel, ...CFG.modules.filter(m => !rel.includes(m))], key = order.map(m => m.id).join(',');
+  // shown = on this difficulty and with something in its table for the pulls in view ("lets hide tables that dont have data")
+  const vis = m => (!m.diffs || m.diffs.split(',').includes(String(st.diff))) && m._has !== false;
+  CFG.modules.forEach(m => { const el = $(m.id + 'P'); if (el) el.hidden = !vis(m); });
+  // an overlay can name the cards that go with it, in order (ov.group, Taylor 2026-11-12: keep a phase's cards together), else its own
+  const ovNow = OVERLAYS.find(o => o.id === st.ov);
+  const rel = ovNow && ovNow.group ? ovNow.group.map(id => CFG.modules.find(m => m.id === id)).filter(m => m && vis(m)) : CFG.modules.filter(m => m.ov === st.ov && vis(m));
+  const order = [...rel, ...CFG.modules.filter(m => !rel.includes(m))], firstVis = order.find(vis) || null;
+  const key = order.map(m => m.id + (vis(m) ? '' : '-')).join(',');
+  document.querySelector('.mapgrid').classList.toggle('solo', !firstVis);   // nothing to show beside the map: the map alone
   if (key === PLACED) return; PLACED = key;
   const grid = document.querySelector('.mapgrid'), mods = $('mods');
-  const firstVis = order.find(vis) || order[0];
   order.forEach(m => { const el = $(m.id + 'P'); if (!el) return; const beside = m === firstVis, tw = el.querySelector('.tw');
     el.classList.toggle('vpanel', beside); if (tw) tw.classList.toggle('vt', beside);
     // beside the map it takes the map's height: drop the height fitPairs gave it as a paired card down below
@@ -579,17 +652,16 @@ function render(){
   if (ns.length){ const opts = ns.slice().reverse().map(n => [n.key, dayDate(n.date)]); if (ns.length > 1) opts.push(['all', `All nights (${ns.length})`]);
     sel.innerHTML = opts.map(([v, t]) => `<option value="${v}"${v === SITE.view ? ' selected' : ''}>${esc(t)}</option>`).join(''); }
   renderDiff(ns);
-  const viewAll = viewPulls(ns).filter(p => p.diff === st.diff);
-  const done = viewAll.filter(p => !p.live), latest = done.length ? done[done.length - 1] : viewAll[viewAll.length - 1];   // a pull still going is partial: only shown when picked
-  const opts = [['latest', latest ? `Latest · ${all ? dayDate(latest.night) + ' · ' : ''}Pull ${latest.seq}` : 'Latest pull'],
-    ...viewAll.slice().reverse().map(p => [p.key, pullLabel(p, all)]), ['all', overallLabel(viewAll.length, viewDate(ns, SITE.view))]];
+  const viewAll = viewPulls(ns).filter(p => p.diff === st.diff), every = viewPulls(ns, 'all').filter(p => p.diff === st.diff);
+  const S = scopeLists(ns, viewAll, every, SITE.view), latest = S.latest;   // Latest / Tonight / Overall (shared.js)
+  const opts = scopeMenu(S, viewAll, all, pullLabel, dayDate);
   const L = {};
   document.querySelectorAll('select.scope').forEach(el => { const k = el.dataset.s;
-    if (st.scope[k] !== 'latest' && st.scope[k] !== 'all' && !viewAll.some(p => p.key === st.scope[k])) st.scope[k] = DEF_SCOPE;
-    el.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}"${v === st.scope[k] ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    st.scope[k] = scopeFix(st.scope[k], S, viewAll, NOALL.has(k));
+    el.innerHTML = opts.filter(([v]) => !(NOALL.has(k) && (v === 'all' || v === 'night'))).map(([v, t]) => `<option value="${esc(v)}"${v === st.scope[k] ? ' selected' : ''}>${esc(t)}</option>`).join('');
     const sg = document.querySelector(`.seg.mini[data-s="${k}"]`);
-    if (sg) sg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === st.scope[k])));
-    L[k] = st.scope[k] === 'all' ? viewAll : st.scope[k] === 'latest' ? (latest ? [latest] : []) : viewAll.filter(p => p.key === st.scope[k]); });
+    scopeSeg(sg, st.scope[k], S, NOALL.has(k));
+    L[k] = scopeList(S, st.scope[k], viewAll); });
   flagIcons(CFG.slug, [...document.querySelectorAll('select.scope')], el => { const p = viewAll.find(p => p.key === el.value); return p ? p.fk : null; }, render);   // admin: ⚑ beside each pull dropdown
   $('sub').textContent = '';
   renderTimeline(ns);
@@ -615,9 +687,12 @@ setInterval(setLiveStatus, 15000);
 
 // ---- click any column heading to sort: high to low first (A to Z for names), click again to flip ----
 const SORT = {};   // table id -> {h: heading text, dir: 1 | -1}
+Object.assign(SORT, KEPT.sort || {});
+keepView(() => ({scope: st.scope, view: SITE.view === SITE.autoView ? null : SITE.view, cut: DEATH_CUT, sort: SORT, ovSet: st.ovSet, ovMulti: st.ovMulti, focus: FOCUS}));
 const hText = th => (th.querySelector('.lg') || th).textContent.trim();
 const blankRow = r => r.classList.contains('tot') || !!r.querySelector('td[colspan]') || [...r.querySelectorAll('td.l, td.what')].some(td => /^(\d+\.\s*)?—$/.test(td.textContent.trim()));
 function cellVal(td){
+  if (td && td.dataset.v != null) return +td.dataset.v;   // a cell can carry its own sort value (e.g. "1.2M ×5")
   const t = td ? td.textContent.trim().replace(/^\d+\.\s+/, '') : '';
   if (/^-?\d+(\.\d+)?$/.test(t)) return +t;
   const k = t.match(/^(-?\d+(\.\d+)?)([KMB])$/); if (k) return +k[1] * {K: 1e3, M: 1e6, B: 1e9}[k[3]];
@@ -648,15 +723,18 @@ document.addEventListener('click', e => {
   sortTables();
 });
 document.querySelectorAll('select.scope').forEach(el => {
-  el.onchange = () => { st.scope[el.dataset.s] = el.value; render(); };
+  // picking a pull (or Latest / Overall) in one card picks it in every card and the map (Taylor 2026-11-11); a one-pull card
+  // (NOALL) shows Latest while the others show Overall
+  el.onchange = () => holdPlace(el, () => { SCOPES.forEach(k => { st.scope[k] = el.value; }); render(); });   // the card stays put on screen
   // a quick Latest / Overall switch next to each dropdown
   const ctl = document.createElement('div'); ctl.className = 'ctl'; el.parentNode.insertBefore(ctl, el);
   const seg = document.createElement('div'); seg.className = 'seg mini'; seg.setAttribute('role', 'group'); seg.dataset.s = el.dataset.s;
-  seg.innerHTML = '<button type="button" data-v="latest">Latest</button><button type="button" data-v="all">Overall</button>';
-  seg.querySelectorAll('button').forEach(b => b.onclick = () => { st.scope[el.dataset.s] = b.dataset.v; render(); });
+  seg.innerHTML = SCOPE_SEG;   // Latest / Tonight / Overall (shared.js scopeSeg hides what doesn't apply)
+  seg.querySelectorAll('button').forEach(b => b.onclick = () => holdPlace(b, () => { SCOPES.forEach(k => { st.scope[k] = b.dataset.v; }); render(); }));
   ctl.append(seg, el);
 });
-$('night').onchange = e => { SITE.view = e.target.value; render(); };
+// picking one night: cards on Overall show that night's (they can still pick every night's Overall)
+$('night').onchange = e => { SITE.view = e.target.value; if (SITE.view !== 'all') SCOPES.forEach(k => { if (st.scope[k] === 'all') st.scope[k] = 'night'; }); render(); };
 
 checkSite();
 let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(render, 150); });

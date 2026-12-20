@@ -247,6 +247,227 @@
     }
    },
    "updated": "2026-11-10T02:55:59+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-111126_201945.json",
+   "log": "WoWCombatLog-111126_201945.txt",
+   "date": "11/11/2026",
+   "diff": 16,
+   "pulls": 12,
+   "kill": false,
+   "best": 0.048,
+   "byDiff": {
+    "16": {
+     "pulls": 12,
+     "kills": 0,
+     "best": 0.048
+    }
+   },
+   "updated": "2026-11-12T03:01:18+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-111126_221521.json",
+   "log": "WoWCombatLog-111126_221521.txt",
+   "date": "11/11/2026",
+   "diff": 16,
+   "pulls": 14,
+   "kill": false,
+   "best": 0.116,
+   "byDiff": {
+    "16": {
+     "pulls": 14,
+     "kills": 0,
+     "best": 0.116
+    }
+   },
+   "updated": "2026-11-12T04:30:38+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-111226_202828.json",
+   "log": "WoWCombatLog-111226_202828.txt",
+   "date": "11/12/2026",
+   "diff": 16,
+   "pulls": 34,
+   "kill": false,
+   "best": 0.023,
+   "byDiff": {
+    "16": {
+     "pulls": 34,
+     "kills": 0,
+     "best": 0.023
+    }
+   },
+   "updated": "2026-11-13T04:31:18+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-111626_202856.json",
+   "log": "WoWCombatLog-111626_202856.txt",
+   "date": "11/16/2026",
+   "diff": 15,
+   "pulls": 1,
+   "kill": true,
+   "best": null,
+   "byDiff": {
+    "15": {
+     "pulls": 1,
+     "kills": 1,
+     "best": null
+    }
+   },
+   "updated": "2026-11-17T02:54:15+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-111826_202650.json",
+   "log": "WoWCombatLog-111826_202650.txt",
+   "date": "11/18/2026",
+   "diff": 16,
+   "pulls": 28,
+   "kill": false,
+   "best": 0.042,
+   "byDiff": {
+    "16": {
+     "pulls": 28,
+     "kills": 0,
+     "best": 0.042
+    }
+   },
+   "updated": "2026-11-19T04:28:34+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-111926_202325.json",
+   "log": "WoWCombatLog-111926_202325.txt",
+   "date": "11/19/2026",
+   "diff": 16,
+   "pulls": 25,
+   "kill": false,
+   "best": 0.028,
+   "byDiff": {
+    "16": {
+     "pulls": 25,
+     "kills": 0,
+     "best": 0.028
+    }
+   },
+   "updated": "2026-11-20T04:29:26+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-120226_202400.json",
+   "log": "WoWCombatLog-120226_202400.txt",
+   "date": "12/2/2026",
+   "diff": 16,
+   "pulls": 23,
+   "kill": false,
+   "best": 0.016,
+   "byDiff": {
+    "16": {
+     "pulls": 23,
+     "kills": 0,
+     "best": 0.016
+    }
+   },
+   "updated": "2026-12-03T04:32:36+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-120326_201842.json",
+   "log": "WoWCombatLog-120326_201842.txt",
+   "date": "12/3/2026",
+   "diff": 16,
+   "pulls": 10,
+   "kill": false,
+   "best": 0.026,
+   "byDiff": {
+    "16": {
+     "pulls": 10,
+     "kills": 0,
+     "best": 0.026
+    }
+   },
+   "updated": "2026-12-04T02:52:26+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-120326_222004.json",
+   "log": "WoWCombatLog-120326_222004.txt",
+   "date": "12/3/2026",
+   "diff": 16,
+   "pulls": 12,
+   "kill": false,
+   "best": 0.011,
+   "byDiff": {
+    "16": {
+     "pulls": 12,
+     "kills": 0,
+     "best": 0.011
+    }
+   },
+   "updated": "2026-12-04T04:35:13+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-120926_201641.json",
+   "log": "WoWCombatLog-120926_201641.txt",
+   "date": "12/9/2026",
+   "diff": 16,
+   "pulls": 24,
+   "kill": false,
+   "best": 0.015,
+   "byDiff": {
+    "16": {
+     "pulls": 24,
+     "kills": 0,
+     "best": 0.015
+    }
+   },
+   "updated": "2026-12-10T04:27:29+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-121026_202207.json",
+   "log": "WoWCombatLog-121026_202207.txt",
+   "date": "12/10/2026",
+   "diff": 16,
+   "pulls": 20,
+   "kill": false,
+   "best": 0.007,
+   "byDiff": {
+    "16": {
+     "pulls": 20,
+     "kills": 0,
+     "best": 0.007
+    }
+   },
+   "updated": "2026-12-11T04:28:48+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-121626_203049.json",
+   "log": "WoWCombatLog-121626_203049.txt",
+   "date": "12/16/2026",
+   "diff": 16,
+   "pulls": 18,
+   "kill": false,
+   "best": 0.061,
+   "byDiff": {
+    "16": {
+     "pulls": 18,
+     "kills": 0,
+     "best": 0.061
+    }
+   },
+   "updated": "2026-12-17T04:29:53+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-121726_202622.json",
+   "log": "WoWCombatLog-121726_202622.txt",
+   "date": "12/17/2026",
+   "diff": 16,
+   "pulls": 18,
+   "kill": false,
+   "best": 0.014,
+   "byDiff": {
+    "16": {
+     "pulls": 18,
+     "kills": 0,
+     "best": 0.014
+    }
+   },
+   "updated": "2026-12-18T04:33:51+00:00"
   }
  ]
 }

@@ -51,7 +51,7 @@ const CFG = {
          r.c += pulsesOf(p, 'Malignant Burst').filter(x => w(x[0])).length; r.h += npcAuras(p, 'Hardened Venom').filter(a => w(a[3])).length; r.s += surgesStacked(p).filter(x => w(x[0])).length; }));
        return R.map((r, i) => [`<td class="l">${i + 1}</td>`, V(r.n), N(r.c), N(r.h), N(r.s)]); })()}),
      note: 'Every venom has to die before it reaches the Malignant Cavity (Malignant Burst on the raid). After 60 s they harden: CC-immune and faster. Burning Venoms die one at a time: their Caustic Surge stacks (Heroic+).',
-     overlay: {label: 'Venoms', get: p => (p.adds || []).filter(a => VENOMS.includes(a[2]) && a[3]).map(a => { const got = reachedCavity(p).includes(a);
+     overlay: {label: 'Venoms', spell: 1283164, get: p => (p.adds || []).filter(a => VENOMS.includes(a[2]) && a[3]).map(a => { const got = reachedCavity(p).includes(a);
        return {pos: a[3], t: a[0], mark: got ? 'cross' : 'dot', color: got ? '#ff5a4a' : a[2] === 'Burning Venom' ? '#e5b04a' : a[2] === 'Shrouded Venom' ? '#b58cff' : '#d8d2cf',
          tip: `<b>${esc(a[2])}</b><br>${got ? 'reached the cavity' : 'killed here'}`}; }),
        key: () => `<span>${keyDot('#e5b04a')}Burning</span><span>${keyDot('#b58cff')}Shrouded</span><span>${keyDot('#d8d2cf')}Clotting</span><span>${keyCross('#ff5a4a')}Reached the cavity</span>`}},

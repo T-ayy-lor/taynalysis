@@ -341,6 +341,10 @@ const SCOPES = ['map', 'venom', 'soak', 'ichor', 'kicks', 'feast'];
 const QUAD_CFG = {meleeYd: 25, frontYd: 11, flip: false};
 const CAST_LEN = 3.2;   // Visceral Burst's cast time in the logs is 3 s   // bosses stand about 16 yd either side of the middle   // how Broodlings are sorted into quadrants; tuned against real logs
 const st = {scope: Object.fromEntries(SCOPES.map(k => [k, DEF_SCOPE])), ov: '', diff: null};   // ov: 'v:<venom cause>' or 'ichor' ('' = the biggest cause)   // scope: 'latest', 'all' or a pull's key
+const KEPT = keptView() || {};   // this viewer's picks before a reload (shared.js keepView, Taylor 2026-11-12)
+if (KEPT.scope) SCOPES.forEach(k => { if (KEPT.scope[k]) st.scope[k] = KEPT.scope[k]; });   // checked against the pulls when drawn
+if (KEPT.cut != null) DEATH_CUT = KEPT.cut;
+
 try { const v = JSON.parse(localStorage.getItem('fangs-view') || '{}'); if (typeof v.ov === 'string') st.ov = v.ov; } catch (e) {}   // checked against what's on the map when drawn
 const saveView = () => { try { localStorage.setItem('fangs-view', JSON.stringify({ov: st.ov})); } catch (e) {} };
 
@@ -364,7 +368,7 @@ function nights(){
 // "ignore events after N deaths" (shared.js cutPull): how each list in a pull is timed; dmg / heal / dispels stay whole
 const CUT_SPEC = {deaths: 'row', deluges: 'num', rouses: 'num', venom: 'obj:t', globules: 'obj:born', soaks: 'row', ichor: 'obj:on', ichorHits: 'row', brood: 'obj:t',
   feasts: (v, T) => v.filter(f => f.t <= T).map(f => ({...f, slams: (f.slams || []).filter(s => s.t <= T)}))};
-function viewPulls(ns){ return (SITE.view === 'all' ? ns.flatMap(n => n.pulls) : ((ns.find(n => n.key === SITE.view) || {}).pulls || [])).map(p => cutPull(p, CUT_SPEC)); }
+function viewPulls(ns, v = SITE.view){ return (v === 'all' ? ns.flatMap(n => n.pulls) : ((ns.find(n => n.key === v) || {}).pulls || [])).map(p => cutPull(p, CUT_SPEC)); }
 // checked every few seconds; the page only redraws when something actually changed
 async function checkSite(){
   let changed = !SITE.index; const err0 = SITE.err;
@@ -375,6 +379,8 @@ async function checkSite(){
     SITE.index = idx; SITE.err = null;
     // the newest night during raid hours, else all nights; a night picked this way follows a newer one when it appears
     // (a page left open from before tonight's first pull), but a night someone picked stays
+    // a night the viewer had picked before a reload comes back while it still exists (shared.js keepView)
+    if (KEPT.view && !SITE.view){ const ns0 = nights(); if (KEPT.view === 'all' ? ns0.length > 1 : ns0.some(n => n.key === KEPT.view)) SITE.view = KEPT.view; KEPT.view = null; }
     if (!SITE.view || SITE.view === SITE.autoView){ const v = startNight(nights()); if (SITE.view && v !== SITE.view) changed = true; SITE.view = SITE.autoView = v; }
   } catch (e) {
     SITE.err = /404/.test(String(e)) ? null : 'Could not load the data; trying again in a few seconds.';
@@ -580,6 +586,7 @@ const dot = (x, y, c, tip) => `<g ${at(x, y)} data-tip="${esc(tip)}"><circle r="
 })();
 $('ovSeg').addEventListener('click', e => { const b = e.target.closest('button[data-ov]'); if (!b) return; st.ov = b.dataset.ov; saveView(); render(); });   // the buttons are redrawn with the map
 const VOFF = new Set();   // sources left out of the Eternal Venom totals (untick a source's heading)
+(KEPT.voff || []).forEach(x => VOFF.add(x));
 const SRC_SHORT = {'Unsoaked globules': 'Unsoaked', 'Falling globules': 'Falling', 'Toxic Fumes': 'Fumes'};   // narrow screens
 const shortSrc = sn => SRC_SHORT[sn] || sn.replace(/\s*\(.*\)\s*/g, '');
 function renderVenom(list, all){
@@ -854,23 +861,22 @@ function render(){
   if (ns.length){ const opts = ns.slice().reverse().map(n => [n.key, dayDate(n.date)]); if (ns.length > 1) opts.push(['all', `All nights (${ns.length})`]);
     sel.innerHTML = opts.map(([v, t]) => `<option value="${v}"${v === SITE.view ? ' selected' : ''}>${esc(t)}</option>`).join(''); }
   renderDiff(ns);
-  const viewAll = viewPulls(ns).filter(p => p.diff === st.diff);
-  FEAST_INF = inferFeast(viewAll);   // whole nights: the night's pulls on this difficulty
-  const done = viewAll.filter(p => !p.live), latest = done.length ? done[done.length - 1] : viewAll[viewAll.length - 1];   // a pull still going is partial: only shown when picked
-  const opts = [['latest', latest ? `Latest · ${all ? dayDate(latest.night) + ' · ' : ''}Pull ${latest.seq}` : 'Latest pull'],
-    ...viewAll.slice().reverse().map(p => [p.key, pullLabel(p, all)]), ['all', overallLabel(viewAll.length, viewDate(ns, SITE.view))]];
+  const viewAll = viewPulls(ns).filter(p => p.diff === st.diff), every = viewPulls(ns, 'all').filter(p => p.diff === st.diff);
+  FEAST_INF = inferFeast(every);   // whole nights: the night's pulls on this difficulty
+  const S = scopeLists(ns, viewAll, every, SITE.view), latest = S.latest;   // Latest / Tonight / Overall (shared.js)
+  const opts = scopeMenu(S, viewAll, all, pullLabel, dayDate);
   const L = {};
   document.querySelectorAll('select.scope').forEach(el => { const k = el.dataset.s;
-    if (st.scope[k] !== 'latest' && st.scope[k] !== 'all' && !viewAll.some(p => p.key === st.scope[k])) st.scope[k] = DEF_SCOPE;
+    st.scope[k] = scopeFix(st.scope[k], S, viewAll, false);
     el.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}"${v === st.scope[k] ? ' selected' : ''}>${esc(t)}</option>`).join('');
     const sg = document.querySelector(`.seg.mini[data-s="${k}"]`);
-    if (sg) sg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === st.scope[k])));
-    L[k] = st.scope[k] === 'all' ? viewAll : st.scope[k] === 'latest' ? (latest ? [latest] : []) : viewAll.filter(p => p.key === st.scope[k]); });
+    scopeSeg(sg, st.scope[k], S, false);
+    L[k] = scopeList(S, st.scope[k], viewAll); });
   flagIcons('twin-fangs', [...document.querySelectorAll('select.scope')], el => { const p = viewAll.find(p => p.key === el.value); return p ? p.fk : null; }, render);   // admin: ⚑ beside each pull dropdown
   $('sub').textContent = '';
   renderTimeline(ns);
-  renderMap(viewAll, L.map, L.map.length > 1); renderVenom(L.venom, all);
-  renderSoak(L.soak, all); renderIchor(L.ichor); renderKicks(L.kicks, all); renderFeast(L.feast);
+  renderMap(every, L.map, L.map.length > 1); renderVenom(L.venom, spansNights(L.venom));
+  renderSoak(L.soak, spansNights(L.soak)); renderIchor(L.ichor); renderKicks(L.kicks, spansNights(L.kicks)); renderFeast(L.feast);
   document.querySelectorAll('.panel').forEach(linkify);
   sortTables(); setLiveStatus();
 }
@@ -890,6 +896,8 @@ setInterval(setLiveStatus, 15000);
 
 // ---- click any column heading to sort: high to low first (A to Z for names), click again to flip ----
 const SORT = {};   // table key -> {h: heading text, dir: 1 | -1}
+Object.assign(SORT, KEPT.sort || {});
+keepView(() => ({scope: st.scope, view: SITE.view === SITE.autoView ? null : SITE.view, cut: DEATH_CUT, sort: SORT, voff: [...VOFF]}));
 const tKey = t => t.id || 'kicks:' + ((t.closest('.quad') || {}).querySelector?.('h3')?.textContent || '');
 const hText = th => (th.querySelector('.lg') || th).textContent.trim();
 const blankRow = r => !!r.querySelector('td[colspan]') || [...r.querySelectorAll('td.l')].some(td => /^(\d+\.\s*)?—$/.test(td.textContent.trim()));
@@ -924,15 +932,17 @@ document.addEventListener('click', e => {
   sortTables();
 });
 document.querySelectorAll('select.scope').forEach(el => {
-  el.onchange = () => { st.scope[el.dataset.s] = el.value; render(); };
+  // picking a pull (or Latest / Overall) in one card picks it in every card and the map (Taylor 2026-11-11: all pages)
+  el.onchange = () => holdPlace(el, () => { SCOPES.forEach(k => { st.scope[k] = el.value; }); render(); });   // the card stays put on screen
   // a quick Latest / Overall switch next to each dropdown
   const ctl = document.createElement('div'); ctl.className = 'ctl'; el.parentNode.insertBefore(ctl, el);
   const seg = document.createElement('div'); seg.className = 'seg mini'; seg.setAttribute('role', 'group'); seg.dataset.s = el.dataset.s;
-  seg.innerHTML = '<button type="button" data-v="latest">Latest</button><button type="button" data-v="all">Overall</button>';
-  seg.querySelectorAll('button').forEach(b => b.onclick = () => { st.scope[el.dataset.s] = b.dataset.v; render(); });
+  seg.innerHTML = SCOPE_SEG;   // Latest / Tonight / Overall (shared.js scopeSeg hides what doesn't apply)
+  seg.querySelectorAll('button').forEach(b => b.onclick = () => holdPlace(b, () => { SCOPES.forEach(k => { st.scope[k] = b.dataset.v; }); render(); }));
   ctl.append(seg, el);
 });
-$('night').onchange = e => { SITE.view = e.target.value; render(); };
+// picking one night: cards on Overall show that night's (they can still pick every night's Overall)
+$('night').onchange = e => { SITE.view = e.target.value; if (SITE.view !== 'all') SCOPES.forEach(k => { if (st.scope[k] === 'all') st.scope[k] = 'night'; }); render(); };
 
 renderSetup();
 checkSite();

@@ -1,0 +1,147 @@
+{
+ "changes": [
+  {
+   "at": 1794448261,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Daragnos": "green",
+    "Integralgrip": "purple",
+    "Kiirelan": "green",
+    "Monostereo": "green",
+    "Phurry": "purple",
+    "Roychi": "green",
+    "Shènròn": "green",
+    "Skwup": "green",
+    "Snakespeare": "green",
+    "Spellrift": "purple",
+    "Zynzii": "green"
+   }
+  },
+  {
+   "at": 1794533692,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Daragnos": "green",
+    "Kiirelan": "green",
+    "Monostereo": "green",
+    "Phurry": "purple",
+    "Roychi": "green",
+    "Shènròn": "green",
+    "Skwup": "green",
+    "Snakespeare": "green",
+    "Spellrift": "purple",
+    "Sueldh": "purple",
+    "Zynzii": "green"
+   }
+  },
+  {
+   "at": 1795052139,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Daragnos": "green",
+    "Kiirelan": "green",
+    "Monostereo": "green",
+    "Phurry": "purple",
+    "Progenesis": "green",
+    "Roychi": "green",
+    "Shènròn": "green",
+    "Skwup": "green",
+    "Spellrift": "purple",
+    "Sueldh": "purple",
+    "Zynzii": "green"
+   }
+  },
+  {
+   "at": 1795138712,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Daragnos": "green",
+    "Integralgrip": "purple",
+    "Kiirelan": "green",
+    "Monostereo": "green",
+    "Phurry": "purple",
+    "Roychi": "green",
+    "Shènròn": "green",
+    "Skwup": "green",
+    "Snakespeare": "green",
+    "Spellrift": "purple",
+    "Zynzii": "green"
+   }
+  },
+  {
+   "at": 1796263855,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Bigbot": "green",
+    "Calexanich": "green",
+    "Daragnos": "green",
+    "Integralgrip": "purple",
+    "Kiirelan": "green",
+    "Monostereo": "green",
+    "Phurry": "purple",
+    "Roychi": "both",
+    "Skwup": "both",
+    "Snakespeare": "green",
+    "Spellrift": "purple",
+    "Yuña": "green"
+   }
+  },
+  {
+   "at": 1797471635,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Bigbot": "green",
+    "Calexanich": "green",
+    "Daragnos": "green",
+    "Kiirelan": "green",
+    "Monostereo": "green",
+    "Phurry": "purple",
+    "Progenesis": "purple",
+    "Roychi": "both",
+    "Skwup": "both",
+    "Snakespeare": "green",
+    "Spellrift": "purple",
+    "Yuña": "green"
+   }
+  },
+  {
+   "at": 1797561063,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Bowbot": "green",
+    "Calexanich": "green",
+    "Daragnos": "green",
+    "Monostereo": "green",
+    "Neineimuu": "green",
+    "Phurry": "purple",
+    "Progenesis": "purple",
+    "Roychi": "both",
+    "Skwup": "both",
+    "Snakespeare": "green",
+    "Spellrift": "purple",
+    "Zynzii": "green"
+   }
+  }
+ ]
+}

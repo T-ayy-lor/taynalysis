@@ -13,9 +13,20 @@ straight from the site folder.
                           "flagged": true | false, "note": "..."}. Flagged pulls are hidden from the boss page for
                           everyone without the editor key. Writes data/<team>/<tier>/<boss>/groups-flags.json
                           -> {"ok": true, "flags": {pull: {"at": time, "note": ...}}}
+  PUT /api/poll/vote      the end of season availability poll (poll.html): one raider's answers, no key (the page has no
+                          sign-in, by design): body {"name": roster name, "q": [Dec 30th answer, third night answer] ("yes" |
+                          "no" | null), "w": [{"end": "YYYY-MM-DD", "d": {"tue": [from, to], ...}}, ...]}. Times are
+                          half-hour steps from 9:00 AM Eastern (0) to 3:00 AM (36). Saves data/poll/votes.json and adds
+                          a snapshot line (when, who, before, after) to data/poll/.votes-log.jsonl (dot file: never served)
+                          -> {"ok": true, "votes": {...}}
   GET /api/check          confirm an upload token works                    -> {"ok": true}
   GET /api/editor-check   confirm an editor (admin) key works              -> {"ok": true}
   GET /api/health         is the service running (no token needed)         -> {"ok": true}
+
+Poll history (run on the server):
+  sudo -u taynalysis python3 /opt/taynalysis/upload_server.py --history [name]   every saved change, numbered
+  sudo -u taynalysis python3 /opt/taynalysis/upload_server.py --revert <number>  put that raider back to how they were
+                                                                                 just before change <number>
 
 Settings come from environment variables (set in the systemd unit):
   TAYNALYSIS_SITE        site folder Caddy serves                 (default /srv/taynalysis/site)
@@ -54,6 +65,55 @@ GROUP_MAX = {'spots': 300}   # most entries in one save (default 40)
 ANY_SETS = {'cal': lambda k, v: k in ('dx', 'dy', 'rot', 'zoom') and is_coord(v) and (k != 'zoom' or 0.2 <= v <= 5) and abs(v) <= 600}
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
 GROUP_LOCK = threading.Lock()
+# ---- end of season availability poll ----
+POLL_ROSTER = ('Integralgrip', 'Phurry', 'Roychi', 'Skwup', 'Snakespeare', 'Zynzii', 'Cydk', 'Jeckw', 'Sueldh', 'Tayluor',
+               'Waynegry', 'Whispersix', 'Agilitÿ', 'Aktapewpew', 'Bowbot', 'Calexanich', 'Daragnos', 'Kiirelan',
+               'Monostereo', 'Neineimuu', 'Progenesis', 'Spellrift', 'Yuña')    # fixed: same list as poll.js ROSTER
+POLL_DAYS = ('tue', 'fri', 'sat', 'sun', 'mon')       # Wednesday / Thursday are the raid nights: never asked
+POLL_FIRST, POLL_LAST = '2026-12-29', '2027-02-15'
+POLL_DATE = re.compile(r'^20[0-9]{2}-[01][0-9]-[0-3][0-9]$')
+POLL_RATE = (60, 600)                                  # at most 60 saves per 10 minutes from one address
+POLL_HITS = {}
+
+def poll_record(body):
+    """A raider's saved answers from the request body, or None if anything in it isn't allowed."""
+    q, w = body.get('q'), body.get('w')
+    if not (isinstance(q, list) and len(q) == 2 and all(a in ('yes', 'no', None) for a in q)): return None
+    if not (isinstance(w, list) and 1 <= len(w) <= 10): return None
+    last = ''
+    for win in w:
+        if not isinstance(win, dict) or set(win) - {'end', 'd'}: return None
+        end, days = win.get('end'), win.get('d', {})
+        if not (isinstance(end, str) and POLL_DATE.match(end) and POLL_FIRST <= end <= POLL_LAST and end > last): return None
+        last = end
+        if not (isinstance(days, dict) and set(days) <= set(POLL_DAYS)): return None
+        for v in days.values():      # a day is blank (left out) or a full start and end, end after start
+            if not (isinstance(v, list) and len(v) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in v)
+                    and 0 <= v[0] < v[1] <= 36): return None
+    if last != POLL_LAST: return None
+    return {'q': q, 'w': [{'end': x['end'], 'd': {k: x['d'][k] for k in POLL_DAYS if k in x.get('d', {})}} for x in w]}
+
+def poll_paths():
+    folder = os.path.join(SITE, 'data', 'poll')
+    return folder, os.path.join(folder, 'votes.json'), os.path.join(folder, '.votes-log.jsonl')
+
+def poll_load():
+    try:
+        with open(poll_paths()[1], encoding='utf-8') as f:
+            return json.load(f).get('votes', {})
+    except (OSError, ValueError):
+        return {}
+
+def poll_save(votes, name, before, after, note=None):
+    """Write votes.json and add the snapshot line (call with GROUP_LOCK held)."""
+    folder, dest, log = poll_paths()
+    now = int(time.time())
+    write_atomic(dest, json.dumps({'at': now, 'votes': votes}, ensure_ascii=False, separators=(',', ':')).encode())
+    line = {'at': now, 'name': name, 'before': before, 'after': after}
+    if note: line['note'] = note
+    with open(log, 'a', encoding='utf-8') as f:
+        f.write(json.dumps(line, ensure_ascii=False) + '\n')
+
 PULL_KEY = re.compile(r'^[A-Za-z0-9_.-]{1,80}#[0-9]{1,4}$')        # a pull: its log's name and its number in that log
 
 
@@ -226,8 +286,41 @@ class Handler(BaseHTTPRequestHandler):
             write_atomic(dest, json.dumps({'flags': flags}, ensure_ascii=False, indent=1).encode())
         self.reply(200, {'ok': True, 'flags': flags})
 
+    def put_vote(self):
+        ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
+        now = time.time()
+        with GROUP_LOCK:
+            hits = [t for t in POLL_HITS.get(ip, []) if now - t < POLL_RATE[1]]
+            if len(hits) >= POLL_RATE[0]:
+                POLL_HITS[ip] = hits
+                return self.reply(429, {'ok': False, 'error': 'too many saves, wait a few minutes'})
+            POLL_HITS[ip] = hits + [now]
+            if len(POLL_HITS) > 5000: POLL_HITS.clear()
+        data = self.read_body(16384)
+        if data is None:
+            return
+        try:
+            body = json.loads(data)
+            name = body.get('name')
+            rec = poll_record(body) if name in POLL_ROSTER else None
+        except (ValueError, TypeError, AttributeError):
+            rec = None
+        if not rec:
+            return self.reply(400, {'ok': False, 'error': 'not a valid vote'})
+        with GROUP_LOCK:
+            votes = poll_load()
+            before = votes.get(name)
+            if before and {k: before.get(k) for k in ('q', 'w')} == rec:
+                return self.reply(200, {'ok': True, 'votes': votes})    # nothing changed: no snapshot
+            rec['at'] = int(now)
+            votes[name] = rec
+            poll_save(votes, name, before, rec)
+        self.reply(200, {'ok': True, 'votes': votes})
+
     def do_PUT(self):
         path = urlsplit(self.path).path
+        if path == '/api/poll/vote':
+            return self.put_vote()
         if path.startswith('/api/groups/'):
             return self.put_groups(path)
         if path.startswith('/api/flags/'):
@@ -249,7 +342,42 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write('%s %s\n' % (self.command, fmt % args))
 
 
+def poll_cli(args):
+    """--history [name] / --revert <n>: look through and undo poll changes on the server."""
+    log = poll_paths()[2]
+    try:
+        lines = [json.loads(x) for x in open(log, encoding='utf-8') if x.strip()]
+    except OSError:
+        lines = []
+    def show(r):
+        if not r: return 'nothing'
+        hm = lambda n: f"{((9 * 60 + n * 30) // 60 % 24 + 11) % 12 + 1}:{(n * 30) % 60:02d}{'AM' if (9 * 60 + n * 30) // 60 % 24 < 12 else 'PM'}"
+        days = ' | '.join(f"to {w['end']}: " + (', '.join(f'{k} {hm(v[0])}-{hm(v[1])}' for k, v in w['d'].items()) or 'no times') for w in r['w'])
+        return f"q={r['q']} {days}"
+    if args[0] == '--history':
+        for i, x in enumerate(lines, 1):
+            if len(args) > 1 and x['name'] != args[1]: continue
+            print(f"{i:5}  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(x['at']))} UTC  {x['name']}{'  (' + x['note'] + ')' if x.get('note') else ''}")
+            print(f"       before: {show(x['before'])}   (times Eastern)")
+            print(f"       after:  {show(x['after'])}")
+        if not lines: print('No poll changes yet.')
+        return
+    if args[0] == '--revert' and len(args) == 2 and args[1].isdigit() and 1 <= int(args[1]) <= len(lines):
+        x = lines[int(args[1]) - 1]
+        with GROUP_LOCK:
+            votes = poll_load()
+            now_rec = votes.get(x['name'])
+            if x['before']: votes[x['name']] = x['before']
+            else: votes.pop(x['name'], None)
+            poll_save(votes, x['name'], now_rec, x['before'], f"reverted change {args[1]}")
+        print(f"{x['name']} is back to: {show(x['before'])}")
+        return
+    sys.exit('Use --history [name] or --revert <number> (a number from --history).')
+
+
 if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] in ('--history', '--revert'):
+        poll_cli(sys.argv[1:]); sys.exit()
     os.makedirs(SITE, exist_ok=True)
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     print(f'Taynalysis upload service on 127.0.0.1:{PORT}, saving into {SITE}', flush=True)

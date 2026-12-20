@@ -142,6 +142,7 @@ th.so.desc::after{content:'▼';font-size:.7em;margin-left:3px}
 .mpanel .ovseg{display:flex;width:fit-content;max-width:100%;margin:12px auto 0}
 .mpanel .ovseg button{white-space:nowrap}
 .mpanel .ovsub{margin-top:6px;flex-wrap:wrap;justify-content:center}
+.mapgrid.solo{grid-template-columns:minmax(0,var(--mapw))}
 .mpanel .ovsub button{font-size:.78rem;padding:4px 9px}
 .spoted .spkind{margin:8px 0 0}
 .grped .soakrow{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;align-items:center;margin:6px 0}
@@ -167,6 +168,10 @@ tr.subh .dim{font-weight:500}
 .tip b{font-weight:600}
 .key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.8rem;color:var(--muted);margin-top:10px;align-items:center}
 .key .hint{margin-left:auto;opacity:.8}
+/* overlays with focus (Ghosts): trails can be clicked; the key says whose are shown */
+.ftrail{cursor:pointer}
+.key .focus{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.key .focus button{padding:2px 8px;font-size:.78rem}
 @media (hover:none){.key .hint{display:none}}
 .key svg{vertical-align:-2px;margin-right:5px}
 .vpanel{display:flex;flex-direction:column;contain:size}
@@ -206,6 +211,7 @@ td.s2{color:var(--warn);font-weight:600} td.s3{color:var(--crit);font-weight:600
 .needs{flex-basis:100%;color:var(--crit);font-weight:600;font-size:.9rem;margin:-2px 0 0}
 /* event and kick lists */
 td.what{white-space:normal;text-align:left;width:auto;min-width:8em}
+td.nw{white-space:nowrap}
 td.det{white-space:normal;text-align:left;width:auto;min-width:9em;color:var(--muted)}
 td.det .pn{font-weight:600}
 @media (max-width:400px){.mpanel .ovseg button{padding:6px 8px}}   /* the map's overlay switch fits a 360 px phone */
