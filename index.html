@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Taynalysis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Press+Start+2P&family=Source+Sans+3:wght@400;600&display=swap">
 <style>
 :root{
   --bg:#fbe4ee; --panel:#fff2f8; --ink:#4a1832; --muted:#93506f; --line:#f2c3d8; --accent:#c23d7e; --crit:#c0392b; --good:#2e8b57;
@@ -71,6 +71,52 @@ a.boss:hover .nm{color:var(--accent)}
 .boss[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font:600 .8rem var(--f-body);padding:5px 9px;border-radius:5px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s;z-index:2}
 .boss[data-tip]:hover::after,.boss[data-tip]:focus-visible::after,.boss[data-tip].tip::after{opacity:1}
 @media (max-width:420px){ .boss{grid-template-columns:104px minmax(0,1fr);height:54px} .nm{font-size:1.1rem;padding:0 8px} }
+/* the boss list folds away under its heading (Taylor 2026-12-20); open or shut is remembered (localStorage 'tay-bosses-open') */
+/* a button (Taylor 2026-12-20: "should look like a button", label "WoW"; then "dress up the wow button. pull some logos"): the
+   in-game World of Warcraft: Midnight logo (interface/glues/common/glues-wow-midnightlogo.blp, file 7242277 via wago.tools,
+   cropped, img/logos/midnight*.png at 1x / 2x / 3x), then WoW, then the arrow, on a faint Midnight-purple glow; the poll button's
+   width. The difficulty switch and the boss list sit inside. */
+.bosslist{width:100%;text-align:center}   /* not flex: older Safari ignores flex on <details> */
+.bosslist>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px;user-select:none;
+  margin:22px auto 0;width:min(100%,230px);height:66px;padding:0 14px;font:700 1.7rem/1 var(--f-display);letter-spacing:.04em;color:var(--ink);
+  background:radial-gradient(ellipse 60% 120% at 30% 50%,rgba(132,104,255,.24),transparent 70%),var(--panel);
+  border:1px solid color-mix(in srgb,#8468ff 45%,var(--line));border-radius:8px;transition:border-color .15s,box-shadow .15s}
+.bosslist>summary img{display:block;width:85px;height:56px;flex:none;filter:drop-shadow(0 0 6px rgba(132,104,255,.35))}
+.bosslist>summary::-webkit-details-marker{display:none}
+.bosslist>summary::after{content:"";width:6px;height:6px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-30%) rotate(45deg);transition:transform .15s}
+.bosslist[open]>summary::after{transform:translateY(20%) rotate(-135deg)}
+.bosslist>summary:hover,.bosslist[open]>summary{border-color:var(--accent);box-shadow:0 0 14px rgba(132,104,255,.25)}
+.bosslist>summary:hover{color:var(--accent)}
+.bosslist>summary:hover::after{border-color:var(--accent)}
+.bosslist>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bosslist .bosses{margin-top:4px}
+/* the Cowboy game's button (Taylor 2026-12-20: "in the style of main menu button ... it should look out of place"): the game's
+   wooden plank (ui/WoodButton.gd), drawn at 3 screen pixels per game pixel (--p), in its pixel font, with the cowboy's head
+   (top-left 15 x 11 of his idle frame, inlined). Layout in game pixels: 1 outline, 1 light top line, 1 gap, the head
+   (11 tall, with a 1 px black outline), 1 gap, 1 dark bottom line, 1 outline = 19 tall. Corners cut like the game's. */
+.cowboywrap{position:relative;margin-top:22px;filter:drop-shadow(0 6px 0 rgba(0,0,0,.45))}   /* the plank's shadow, 2 game pixels down */
+/* rounded (Taylor 2026-12-20): pixel-stepped corners, rows cut in 3 / 1 / 1 game pixels; the outline is the plank itself, the wood
+   (::before) sits 1 game pixel in with its own corner (2 / 1), so the outline follows the curve. The wrap is moved onto whole screen
+   pixels by snapCowboy(): centred, the plank landed on half pixels (x 384.5) and every art pixel was smeared over two. */
+.cowboy{--p:3px;position:relative;display:flex;align-items:flex-start;box-sizing:border-box;height:calc(19*var(--p));
+  padding:calc(3*var(--p)) calc(7*var(--p)) 0 calc(8*var(--p));background:#2b1708;
+  clip-path:polygon(0 calc(3*var(--p)),calc(1*var(--p)) calc(3*var(--p)),calc(1*var(--p)) calc(1*var(--p)),calc(3*var(--p)) calc(1*var(--p)),calc(3*var(--p)) 0,calc(100% - 3*var(--p)) 0,calc(100% - 3*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(3*var(--p)),100% calc(3*var(--p)),100% calc(100% - 3*var(--p)),calc(100% - 1*var(--p)) calc(100% - 3*var(--p)),calc(100% - 1*var(--p)) calc(100% - 1*var(--p)),calc(100% - 3*var(--p)) calc(100% - 1*var(--p)),calc(100% - 3*var(--p)) 100%,calc(3*var(--p)) 100%,calc(3*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 3*var(--p)),0 calc(100% - 3*var(--p)));
+  text-decoration:none;color:#fff2c9;-webkit-tap-highlight-color:transparent}
+.cowboy::before{content:"";position:absolute;inset:var(--p);background:#8a5a2b;
+  box-shadow:inset 0 var(--p) 0 #c58a4d,inset 0 calc(-1*var(--p)) 0 #5e3b1a;
+  clip-path:polygon(0 calc(2*var(--p)),calc(1*var(--p)) calc(2*var(--p)),calc(1*var(--p)) calc(1*var(--p)),calc(2*var(--p)) calc(1*var(--p)),calc(2*var(--p)) 0,calc(100% - 2*var(--p)) 0,calc(100% - 2*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(2*var(--p)),100% calc(2*var(--p)),100% calc(100% - 2*var(--p)),calc(100% - 1*var(--p)) calc(100% - 2*var(--p)),calc(100% - 1*var(--p)) calc(100% - 1*var(--p)),calc(100% - 2*var(--p)) calc(100% - 1*var(--p)),calc(100% - 2*var(--p)) 100%,calc(2*var(--p)) 100%,calc(2*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 2*var(--p)),0 calc(100% - 2*var(--p)))}
+.cowboy>*{position:relative}
+/* the head: real PNGs (img/cowboy/) cut from the game's player/playersprite/Idle-1.png (top-left 15 x 11) with the 1 game px black
+   outline baked in (17 x 13), stored at 3 / 6 / 9 screen px per game px for 1x / 2x / 3x screens, so the browser draws them 1:1
+   (Taylor 2026-12-20: the old inlined copy was resampled, half-transparent edges, and scaled + outlined by CSS: blurry) */
+.cowboy img{display:block;width:calc(17*var(--p));height:calc(13*var(--p));margin:0 calc(6*var(--p)) 0 calc(-1*var(--p));image-rendering:pixelated}
+/* 8 px font = 8 game pixels; capitals fill the top 7 rows, so the text starts 2 rows below the head's top to sit centered */
+.cowboy span{display:block;margin-top:calc(3*var(--p));font:calc(8*var(--p))/calc(8*var(--p)) "Press Start 2P",monospace;letter-spacing:0;
+  -webkit-font-smoothing:none;
+  text-shadow:var(--p) 0 #000,calc(-1*var(--p)) 0 #000,0 var(--p) #000,0 calc(-1*var(--p)) #000,var(--p) var(--p) #000,calc(-1*var(--p)) var(--p) #000,var(--p) calc(-1*var(--p)) #000,calc(-1*var(--p)) calc(-1*var(--p)) #000}
+.cowboy:hover,.cowboy:focus-visible{background:#ffd94d;color:#ffd94d;outline:none}
+.cowboy:hover::before,.cowboy:focus-visible::before{background:#a36b36}
+.cowboy:active{transform:translateY(var(--p))}
 </style>
 </head>
 <body>
@@ -81,11 +127,16 @@ a.boss:hover .nm{color:var(--accent)}
   <!-- end of season availability poll (turned off again 2026-12-20, Taylor: "turn off the poll button on home page";
        to open it, swap the span for: <a class="pollbtn" href="poll">end of season availability poll</a>) -->
   <span class="pollbtn off" aria-disabled="true" title="Not open yet">end of season availability poll</span>
-  <h2 class="step sm" id="diffHead">select difficulty</h2>
-  <div class="seg diffpick locked" id="diffSeg" role="group" aria-labelledby="diffHead">
-    <button type="button" data-d="14" disabled>normal<span></span></button><button type="button" data-d="15" disabled>heroic<span></span></button><button type="button" data-d="16" disabled>mythic<span></span></button>
-  </div>
-  <ol class="bosses locked" id="bosses" aria-label="Bosses"></ol>
+  <!-- Taylor's game, Cowboy (taynalysis.com/cowboy/) -->
+  <div class="cowboywrap"><a class="cowboy" href="cowboy/" title="Play Cowboy"><img src="img/cowboy/head.png" srcset="img/cowboy/head.png 1x, img/cowboy/head-2x.png 2x, img/cowboy/head-3x.png 3x" width="51" height="39" alt=""><span>Cowboy</span></a></div>
+  <details class="bosslist" id="bossBox">
+    <summary><img src="img/logos/midnight.png" srcset="img/logos/midnight.png 1x, img/logos/midnight-2x.png 2x, img/logos/midnight-3x.png 3x" width="85" height="56" alt="World of Warcraft: Midnight"><span>WoW</span></summary>
+    <h2 class="step sm" id="diffHead">select difficulty</h2>
+    <div class="seg diffpick locked" id="diffSeg" role="group" aria-labelledby="diffHead">
+      <button type="button" data-d="14" disabled>normal<span></span></button><button type="button" data-d="15" disabled>heroic<span></span></button><button type="button" data-d="16" disabled>mythic<span></span></button>
+    </div>
+    <ol class="bosses locked" id="bosses" aria-label="Bosses"></ol>
+  </details>
 </div>
 
 <script src="shared.js"></script>
@@ -158,9 +209,55 @@ function renderDiffs(){
   dseg.querySelectorAll('button').forEach(b => { const d = +b.dataset.d, n = ready ? teamPulls(team.id, d) : 0;
     b.disabled = !n; b.setAttribute('aria-pressed', String(!!ready && d === diff));
     b.querySelector('span').textContent = ready ? n : ''; b.title = ready && !n ? `No ${DN[d]} pulls yet` : ''; });
-  // the poll button matches the switch's width (which grows with the pull counts)
-  document.querySelector('.pollbtn').style.width = `min(100%, ${dseg.getBoundingClientRect().width}px)`;
+  evenButtons();
 }
+// poll, Cowboy and WoW: one width (Taylor 2026-12-20: "make the buttons even with eachother"), about the switch's. The Cowboy plank
+// is pixel art, so the width is a whole number of game pixels (3 px), and an odd number: its head and text (69 game px to the
+// last lit column) then sit dead centre with whole pixels each side. 85 game px is the least the plank's insides need.
+function evenButtons(){
+  const wrap = document.querySelector('.wrap'), cs = getComputedStyle(wrap);
+  const avail = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const nearestOdd = v => 2 * Math.round((v - 1) / 2) + 1, oddBelow = v => 2 * Math.floor((v - 1) / 2) + 1;
+  const n = Math.max(85, Math.min(nearestOdd(segWidth() / 3), oddBelow(avail / 3)));
+  const plank = document.querySelector('.cowboy');
+  plank.style.width = `${n * 3}px`;
+  plank.style.paddingLeft = `${(n - 69) / 2 * 3}px`;
+  plank.style.paddingRight = '0';
+  document.querySelector('.pollbtn').style.width = `${n * 3}px`;
+  document.querySelector('#bossBox>summary').style.width = `${n * 3}px`;
+}
+addEventListener('resize', evenButtons);
+// the switch sits in the WoW fold, which takes it off the page while shut: measure a hidden copy then
+function segWidth(){
+  if (dseg.offsetWidth) return dseg.getBoundingClientRect().width;
+  const c = dseg.cloneNode(true);
+  c.removeAttribute('id');
+  c.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
+  document.body.appendChild(c);
+  const w = c.getBoundingClientRect().width;
+  c.remove();
+  return w;
+}
+// the Cowboy plank is pixel art: move it onto whole screen pixels (centred, it fell on half pixels and blurred)
+function snapCowboy(){
+  const el = document.querySelector('.cowboywrap');
+  el.style.left = el.style.top = '';   // a layout offset, not translate: Firefox paints a translate unsnapped
+  const r = el.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const dx = Math.round(r.left * d) / d - r.left;
+  el.style.left = `${dx}px`;
+  el.style.top = `${Math.round(r.top * d) / d - r.top}px`;
+  // the poll and WoW buttons and the difficulty switch move across with it, so all their edges line up (same width, same centre)
+  for (const o of [document.querySelector('.pollbtn'), document.querySelector('#bossBox>summary'), dseg]) {
+    o.style.position = 'relative'; o.style.left = `${dx}px`;
+  }
+}
+// again whenever something can move it: a resize, a font arriving late (the plank's width changes with the pixel font: Firefox,
+// first visit), the page's own size changing
+addEventListener('resize', snapCowboy);
+addEventListener('load', snapCowboy);
+if (document.fonts) { document.fonts.ready.then(snapCowboy); document.fonts.addEventListener('loadingdone', snapCowboy); }
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => snapCowboy()); ro.observe(document.querySelector('.cowboy')); ro.observe(document.querySelector('.wrap')); }
+snapCowboy();
 dseg.querySelectorAll('button').forEach(b => b.onclick = () => { diff = +b.dataset.d; keepUrl(); renderDiffs(); renderBosses(); });
 document.fonts && document.fonts.ready.then(renderDiffs);   // the switch's width changes once the font has loaded
 function renderBosses(){
@@ -195,6 +292,11 @@ const urlTeam = () => new URLSearchParams(location.search).get('team') || DEFAUL
 useTeam(urlTeam(), false);
 TEAMS.forEach(t => checkData(t.id));
 addEventListener('pageshow', () => useTeam(urlTeam(), false));
+
+// the boss list's fold: shut until it's opened once, then remembered either way
+const bossBox = $('bossBox');
+try { bossBox.open = localStorage.getItem('tay-bosses-open') === '1'; } catch (e) {}
+bossBox.addEventListener('toggle', () => { try { localStorage.setItem('tay-bosses-open', bossBox.open ? '1' : '0'); } catch (e) {} });
 
 // touch screens have no hover: a tap on a grey boss shows its tooltip for a moment
 let tipTimer;

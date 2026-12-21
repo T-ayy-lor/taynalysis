@@ -20,7 +20,8 @@ straight from the site folder.
                           a snapshot line (when, who, before, after) to data/poll/.votes-log.jsonl (dot file: never served)
                           -> {"ok": true, "votes": {...}}
   PUT /api/cowboy/score   the Cowboy game's leaderboard (taynalysis.com/cowboy/): a player's score, no key (the game has
-                          no sign-in, by design): body {"name": 1-12 letters, digits, spaces or . _ -, "score": 0-1000000}.
+                          no sign-in, by design): body {"name": 1-12 letters, digits, spaces or . _ -, "score": a whole number, 0
+                          or more, with no upper limit (Taylor 2026-12-20: "i want it to be infinite")}.
                           Each name (any capitals) keeps only its best score. Saves data/cowboy/leaderboard.json
                           -> {"ok": true, "scores": [{"name", "score", "at"}, ...]} (best first)
   GET /api/cowboy/leaderboard   the same list                              -> {"ok": true, "scores": [...]}
@@ -125,7 +126,10 @@ def poll_save(votes, name, before, after, note=None):
 
 # ---- Cowboy game leaderboard (taynalysis.com/cowboy/) ----
 COWBOY_NAME = re.compile(r'^[A-Za-z0-9 ._-]{1,12}$')   # the game's pixel font has these characters
-COWBOY_MAX_SCORE = 1000000
+COWBOY_BODY = 65536                                     # a score request's biggest size: room for a score about 65,000 digits long
+# Scores have no upper limit (Taylor 2026-12-20: keep the score cheese; "i want it to be infinite"). Python's whole numbers
+# have no size limit, but by default it refuses to read or write one over 4,300 digits: turn that off.
+if hasattr(sys, 'set_int_max_str_digits'): sys.set_int_max_str_digits(0)
 COWBOY_KEEP = 200                                       # most names kept on the board
 COWBOY_RATE = (60, 600)                                 # at most 60 scores per 10 minutes from one address
 COWBOY_HITS = {}
@@ -361,7 +365,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(429, {'ok': False, 'error': 'too many scores, wait a few minutes'})
             COWBOY_HITS[ip] = hits + [now]
             if len(COWBOY_HITS) > 5000: COWBOY_HITS.clear()
-        data = self.read_body(1024)
+        data = self.read_body(COWBOY_BODY)
         if data is None:
             return
         try:
@@ -369,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
             name = ' '.join(str(body.get('name', '')).split())     # no spaces at the ends, none doubled
             score = body.get('score')
             ok = (COWBOY_NAME.match(name) and isinstance(score, int) and not isinstance(score, bool)
-                  and 0 <= score <= COWBOY_MAX_SCORE)
+                  and score >= 0)
         except (ValueError, TypeError, AttributeError):
             ok = False
         if not ok:
