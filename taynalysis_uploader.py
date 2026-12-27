@@ -43,7 +43,8 @@ def group_files():
 is_groups_file = lambda f: f.startswith('groups-') and f.endswith('.json')
 # the end of season availability poll's answers: saved on the server by poll.html (PUT /api/poll/vote); site_files never
 # sends them (the server's copy is the real one), backup_groups copies them home
-POLL_FILES = ('data/poll/votes.json',)
+# (same for the Talebound map's markers, saved by its admin through PUT /api/talebound)
+POLL_FILES = ('data/poll/votes.json', 'data/talebound/pins.json')
 
 ENC, BOSS_NPC = '3420', '-257347-'           # Sszorak encounter ID and creature ID
 VIR_A, VIR_B, BOOM = '1297707', '1299899', '1300089'

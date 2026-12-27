@@ -13,6 +13,9 @@ straight from the site folder.
                           "flagged": true | false, "note": "..."}. Flagged pulls are hidden from the boss page for
                           everyone without the editor key. Writes data/<team>/<tier>/<boss>/groups-flags.json
                           -> {"ok": true, "flags": {pull: {"at": time, "note": ...}}}
+  PUT /api/talebound      save one Talebound map marker (talebound/, editor key): body {"key": "<tale>/<marker>", "pins":
+                          [{"x": map tile, "y": map tile, "r": radius (optional), "note": text (optional)}, ...] or null to go
+                          back to the page's own position}. Writes data/talebound/pins.json -> {"ok": true, "pins": {...}}
   PUT /api/poll/vote      the end of season availability poll (poll.html): one raider's answers, no key (the page has no
                           sign-in, by design): body {"name": roster name, "q": [Dec 30th answer, third night answer] ("yes" |
                           "no" | null), "w": [{"end": "YYYY-MM-DD", "d": {"tue": [from, to], ...}}, ...]}. Times are
@@ -149,6 +152,21 @@ def cowboy_save(scores):
     scores.sort(key=lambda s: (-s['score'], s['at']))
     del scores[COWBOY_KEEP:]
     write_atomic(cowboy_path(), json.dumps({'at': int(time.time()), 'scores': scores}, separators=(',', ':')).encode())
+
+# ---- Talebound map markers (taynalysis.com/talebound/) ----
+TALE_KEY = re.compile(r'^(darkhaven|greenthistle|greywake|grove|quillgrave)/[a-z0-9]{1,16}$')
+
+def tale_pins(pins):
+    """A marker's pins from the request body, or None if anything in them isn't allowed."""
+    if not (isinstance(pins, list) and 1 <= len(pins) <= 60): return None
+    num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+    out = []
+    for p in pins:
+        if not isinstance(p, dict) or set(p) - {'x', 'y', 'r', 'note'} or not num(p.get('x'), 0, 64) or not num(p.get('y'), 0, 64): return None
+        if 'r' in p and not num(p['r'], 0.0001, 1): return None
+        if 'note' in p and not (isinstance(p['note'], str) and 0 < len(p['note']) <= 120 and not any(ch in p['note'] for ch in '<>')): return None
+        out.append({k: p[k] for k in ('x', 'y', 'r', 'note') if k in p})
+    return out
 
 PULL_KEY = re.compile(r'^[A-Za-z0-9_.-]{1,80}#[0-9]{1,4}$')        # a pull: its log's name and its number in that log
 
@@ -324,6 +342,39 @@ class Handler(BaseHTTPRequestHandler):
             write_atomic(dest, json.dumps({'flags': flags}, ensure_ascii=False, indent=1).encode())
         self.reply(200, {'ok': True, 'flags': flags})
 
+    def put_talebound(self):
+        if not EDITOR_KEY:
+            return self.reply(503, {'ok': False, 'error': 'saving is off (no editor key on the server)'})
+        if not self.authorized(EDITOR_KEY):
+            return self.reply(401, {'ok': False, 'error': 'bad editor key'})
+        data = self.read_body(16384)
+        if data is None:
+            return
+        try:
+            body = json.loads(data)
+            key, pins = body['key'], body['pins']
+            ok = isinstance(key, str) and bool(TALE_KEY.fullmatch(key))
+            if ok and pins is not None:
+                pins = tale_pins(pins)
+                ok = pins is not None
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            return self.reply(400, {'ok': False, 'error': 'not a valid marker'})
+        dest = os.path.join(SITE, 'data', 'talebound', 'pins.json')
+        with GROUP_LOCK:
+            saved = {}
+            if os.path.exists(dest):      # a file that can't be read is an error, never a reason to start over empty
+                try:
+                    with open(dest, encoding='utf-8') as f:
+                        saved = json.load(f)['pins']
+                except (OSError, ValueError, KeyError):
+                    return self.reply(500, {'ok': False, 'error': 'the saved pins could not be read; nothing was changed'})
+            if pins is None: saved.pop(key, None)
+            else: saved[key] = pins
+            write_atomic(dest, json.dumps({'at': int(time.time()), 'pins': dict(sorted(saved.items()))}, ensure_ascii=False, indent=1).encode())
+        self.reply(200, {'ok': True, 'pins': saved})
+
     def put_vote(self):
         ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
         now = time.time()
@@ -393,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == '/api/cowboy/score':
             return self.put_cowboy_score()
+        if path == '/api/talebound':
+            return self.put_talebound()
         if path == '/api/poll/vote':
             return self.put_vote()
         if path.startswith('/api/groups/'):
