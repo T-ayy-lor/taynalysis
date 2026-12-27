@@ -26,7 +26,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;
 #map{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
 #pins{position:absolute;inset:0;pointer-events:none}
 .pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;padding:0;width:36px;height:36px;border:0;background:none;filter:drop-shadow(0 1px 3px #000c)}
-.art{display:block;position:relative;width:100%;height:100%;border-radius:8px;border:2px solid var(--c);background:#0b0a0d;overflow:hidden}
+.art{display:block;isolation:isolate;position:relative;width:100%;height:100%;border-radius:8px;border:2px solid var(--c);background:#0b0a0d;overflow:hidden}
 .art img{position:absolute;left:-6%;top:-6%;width:112%;height:112%;pointer-events:none}
 .stage .art{border-radius:50%}
 .num{position:absolute;right:-5px;bottom:-5px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:var(--c);color:#17141c;font-size:11px;font-weight:700;line-height:16px;text-align:center}
@@ -44,11 +44,32 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;
 .area.dim{opacity:.12}
 .editing .pin{cursor:move;touch-action:none}
 .adding .pin{pointer-events:none}
+#paths{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+#paths g{color:var(--gold)}
+#paths g.sel{color:#fff}
+#paths g.dim{opacity:.18}
+#paths path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#paths .under{stroke:#0b0a0dcc;stroke-width:7}
+#paths .line{stroke:currentColor;stroke-width:3}
+#paths .arrows{fill:currentColor;stroke:#0b0a0d;stroke-width:1.5;paint-order:stroke}
+#paths .hit{stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
+.adding #paths .hit{pointer-events:none}
+.bend{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;padding:0;border:0;background:none;pointer-events:auto;cursor:move;touch-action:none}
+.bend::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#fff;border:2px solid #17141c}
+.bend.mid::before{inset:8px;background:#17141c;border-color:#fff;opacity:.8}
+.bend.on::before{background:var(--accent);inset:5px}
+.pt{position:absolute;transform:translate(-50%,-50%);width:11px;height:11px;border-radius:50%;background:#fff;border:2px solid #17141c}
+#trace{position:absolute;z-index:11;left:50%;bottom:10px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--accent);border-radius:9px;padding:7px 10px;width:max-content;max-width:calc(100% - 20px);display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:center;cursor:auto;text-align:center}
+#trace[hidden]{display:none}
+#trace button{font-size:.87rem;padding:4px 10px}
+#card label.check{display:flex;gap:7px;align-items:center}
+#card label.check input{width:auto;margin:0;accent-color:var(--accent)}
 #zoom{position:absolute;z-index:9;right:10px;top:10px;display:grid;gap:5px}
 #zoom button{width:34px;height:34px;padding:0;font-size:18px;background:var(--panel)}
 #layers{position:absolute;z-index:9;left:10px;top:10px;right:54px;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}
 #layers button{pointer-events:auto;background:var(--panel);font-size:13px;padding:4px 9px}
 #card{position:absolute;z-index:10;left:10px;bottom:10px;width:min(370px,calc(100% - 20px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;cursor:auto;box-shadow:0 4px 18px #0009;user-select:text;-webkit-user-select:text}
+#card.path{position:fixed;left:auto;right:16px;bottom:14px;width:372px}
 #card[hidden]{display:none}
 #card h3{margin:0 26px 2px 0;font-size:1rem}
 #card p{margin:5px 0 0}
@@ -89,7 +110,8 @@ details li{margin:4px 0}
   main{display:block;padding:0 10px 14px}
   header{padding:10px}
   #mapbox{width:100%;height:clamp(260px,calc((100vw - 20px) / var(--ar,1.5)),75svh);margin-bottom:10px}
-  #card{position:fixed;left:10px;right:10px;bottom:10px;width:auto;max-height:45svh;overflow:auto;scrollbar-width:none;touch-action:pan-y}
+  #trace{position:fixed}
+  #card,#card.path{position:fixed;left:10px;right:10px;bottom:10px;width:auto;max-height:45svh;overflow:auto;scrollbar-width:none;touch-action:pan-y}
   .pin{width:29px;height:29px}
   aside{overflow:visible}
 }
@@ -100,10 +122,12 @@ details li{margin:4px 0}
 <main>
   <section id="mapbox" aria-label="Map">
     <img id="map" alt="" draggable="false">
+    <svg id="paths" aria-hidden="true"></svg>
     <div id="pins"></div>
     <div id="layers"></div>
     <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit the whole map" title="Fit the whole map">⤢</button></div>
     <div id="hint" hidden></div>
+    <div id="trace" hidden></div>
     <div id="status" role="status"></div>
     <div id="card" hidden></div>
   </section>
@@ -118,10 +142,12 @@ const art = o => `<span class="art"><img src="img/pins/${o.pin}.webp" alt="" dra
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const S = Object.assign({ tale: 'darkhaven', off: {} }, load(VIEW, {})), save = () => store(VIEW, S);
-/* PINS = what the admin saved: { "darkhaven/t1": [{ x, y, r?, note? }, ...] }, r in map tiles (none = an exact pin).
+/* PINS = what the admin saved: { "darkhaven/t1": [{ x, y, r?, note?, path?, loop?, both? }, ...] }, r in map tiles (none = an exact pin).
+   path = [[x, y], ...]: the route a walking target takes on from its pin; loop = it comes back round to the pin, both = back and forth.
    mode: 'server' = on the site (admin key needed to save); 'local' = opened from this Mac (saves in this browser). */
 let PINS = {}, mode = null, admin = false, edit = false, placing = null, undo = [], status = ['', false];
 let T, view = { k: 1, x: 0, y: 0 }, fitK = 1, sel = null, stage = 0, size = [1, 1], draft = null;
+let trace = null, bend = null, lines = [];   // trace = the path being drawn { key, i, p, hover }, bend = the chosen point of the selected path
 const box = $('#mapbox'), img = $('#map'), pinsEl = $('#pins'), card = $('#card');
 
 function items() {
@@ -165,18 +191,107 @@ function setPins(key, list, noUndo) {
     try {
       const r = await fetch('/api/talebound', { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ key, pins: list }) });
       if (r.ok) { say('Saved'); return; }
-      why = r.status === 401 ? 'admin key not accepted' : r.status === 404 ? 'the server needs its update first' : `error ${r.status}`;
+      why = r.status === 401 ? 'admin key not accepted' : r.status === 404 || (r.status === 400 && list && list.some(p => p.path)) ? 'the server needs its update first' : `error ${r.status}`;
     } catch { why = "can't reach the server"; }
     await readPins(); undo = []; draw(); say(`Not saved: ${why}`, true);
   });
 }
 const change = (key, i, f) => { const list = structuredClone(item(key).spots); f(list, i); return setPins(key, list); };
 
+/* ---- paths ---- */
+/* The smooth curve through the points (centripetal Catmull-Rom: never loops or overshoots), as [x, y] every 1/24 of each stretch. */
+const STEPS = 24;
+function curve(p, extra) {
+  const q = [[p.x, p.y], ...(p.path || []), ...(extra ? [extra] : [])].map(c => toPx(...c)).filter((c, i, a) => !i || c[0] !== a[i - 1][0] || c[1] !== a[i - 1][1]);
+  const n = q.length, loop = p.loop && !extra && n > 2, out = [q[0]];
+  const at = i => loop ? q[(i + n) % n] : i < 0 ? [2 * q[0][0] - q[1][0], 2 * q[0][1] - q[1][1]] : i >= n ? [2 * q[n - 1][0] - q[n - 2][0], 2 * q[n - 1][1] - q[n - 2][1]] : q[i];
+  for (let i = 0; i < (loop ? n : n - 1); i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], gap = (u, v) => Math.max(1e-3, Math.sqrt(Math.hypot(u[0] - v[0], u[1] - v[1])));
+    const t1 = gap(a, b), t2 = t1 + gap(b, c), t3 = t2 + gap(c, d), mix = (u, v, s, e, t) => [0, 1].map(k => (u[k] * (e - t) + v[k] * (t - s)) / (e - s));
+    for (let j = 1; j <= STEPS; j++) {
+      const t = t1 + (t2 - t1) * j / STEPS, A = mix(a, b, 0, t1, t), B = mix(b, c, t1, t2, t), C = mix(c, d, t2, t3, t);
+      out.push(mix(mix(A, B, 0, t2, t), mix(B, C, t1, t3, t), t1, t2, t));
+    }
+  }
+  return out;
+}
+function placeLine(l) {
+  const pts = l.pts.map(([x, y]) => [x * view.k + view.x, y * view.k + view.y]), n1 = v => v.toFixed(1);
+  const d = 'M' + pts.map(c => n1(c[0]) + ' ' + n1(c[1])).join('L'), len = [0];
+  for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = len[len.length - 1], count = Math.max(1, Math.min(200, Math.round(total / 75))), gap = total / count, both = l.p.both;
+  let arrows = '', i = 1;
+  if (total > 30) for (let k = 0; k < count; k++) {
+    const want = (k + .5) * gap; while (i < len.length - 1 && len[i] < want) i++;
+    const [a, b] = [pts[i - 1], pts[i]], f = (want - len[i - 1]) / Math.max(1e-6, len[i] - len[i - 1]), x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    const tri = (from, to) => `M${n1(x + ux * to)} ${n1(y + uy * to)}L${n1(x + ux * from - uy * 6)} ${n1(y + uy * from + ux * 6)}L${n1(x + ux * from + uy * 6)} ${n1(y + uy * from - ux * 6)}Z`;
+    arrows += both ? tri(2, 11) + tri(-2, -11) : tri(-5, 7);
+  }
+  l.g.children[0].setAttribute('d', d); l.g.children[1].setAttribute('d', d); l.g.children[2].setAttribute('d', arrows); l.g.children[3].setAttribute('d', d);
+}
+function addLine(p, cls, tip, onpick, extra) {
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', cls);
+  g.innerHTML = `<path class="under"/><path class="line"/><path class="arrows"/><path class="hit">${tip ? `<title>${esc(tip)}</title>` : ''}</path>`;
+  if (onpick) g.lastChild.onclick = () => { if (!(down && down.moved)) onpick(); };
+  $('#paths').append(g); const l = { g, p, pts: curve(p, extra) }; lines.push(l); return l;
+}
+const reshape = (l, p) => { l.p = p; l.pts = curve(p); };
+/* The selected path's points while editing: drag one to move it, drag a small dark one to add a bend there. */
+function drawBends(o, i, line) {
+  const p = o.spots[i], n = p.path.length, mk = (cls, x, y, label) => { const b = document.createElement('button'); b.className = 'bend ' + cls; b._p = { x, y }; b.title = label; b.setAttribute('aria-label', label); pinsEl.append(b); return b; };
+  const start = (b, j, isNew) => b.onpointerdown = e => {
+    if (e.button) return; e.stopPropagation(); e.preventDefault(); b.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, y0 = e.clientY, q = structuredClone(p); let moved = false;
+    b.onpointermove = m => {
+      if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return;
+      const at = toWorld(...local(m)); if (!moved && isNew) q.path.splice(j, 0, at); moved = true;
+      q.path[j] = at; b._p = { x: at[0], y: at[1] }; if (line) reshape(line, q); place();
+    };
+    const end = ok => { b.onpointermove = b.onpointerup = b.onpointercancel = null;
+      if (!ok || (!moved && isNew)) return drawPins();
+      bend = j; if (moved) change(o.key, i, l => l[i] = q); else { drawPins(); drawCard(); } };
+    b.onpointerup = () => end(true); b.onpointercancel = () => end(false);
+  };
+  if (n < MAX_PATH) for (let j = 0; j < n + (p.loop && n > 1 ? 1 : 0); j++) {
+    const c = line.pts[j * STEPS + STEPS / 2]; if (!c) continue;
+    const b = T.box; start(mk('mid', b[0] + c[0] / size[0] * (b[2] - b[0]), b[1] + c[1] / size[1] * (b[3] - b[1]), 'Drag to add a bend'), j, true);
+  }
+  p.path.forEach((c, j) => start(mk(bend === j ? 'on' : '', c[0], c[1], 'Drag to move, click to choose'), j, false));
+}
+const MAX_PATH = 80;
+function startTrace(key, i) {
+  const p = structuredClone(item(key).spots[i]); if (!p) return;
+  delete p.r; delete p.loop; p.path = p.path || [];
+  if (placing) setPlacing(null);
+  trace = { key, i, p }; bend = null; S.off.stage = false; box.classList.add('adding');
+  if (box.getBoundingClientRect().top < -40) box.scrollIntoView();
+  say(''); draw(); drawTrace();
+}
+function drawTrace() {
+  const e = $('#trace'); e.hidden = !trace; if (!trace) return;
+  const n = trace.p.path.length;
+  e.innerHTML = `<span>${n >= MAX_PATH ? 'That is the most points a path can have' : n < 2 ? 'Click along the route, bend by bend' : 'Keep clicking, or click the pin to close the loop'}</span><button id="tdone"${n ? '' : ' disabled'}>Finish</button><button id="tback"${n ? '' : ' disabled'}>Undo point</button><button id="tstop">Cancel</button>`;
+  $('#tdone').onclick = () => endTrace(true); $('#tback').onclick = undoPoint; $('#tstop').onclick = () => endTrace(false);
+}
+function undoPoint() { if (trace && trace.p.path.length) { trace.p.path.pop(); drawPins(); drawTrace(); } }
+function tracePoint(e) {
+  const at = local(e), [px, py] = toPx(trace.p.x, trace.p.y), path = trace.p.path; trace.hover = null;
+  if (path.length > 1 && Math.hypot(px * view.k + view.x - at[0], py * view.k + view.y - at[1]) < 20) { trace.p.loop = true; return endTrace(true); }
+  if (path.length < MAX_PATH) path.push(toWorld(...at));
+  drawPins(); drawTrace();
+}
+function endTrace(keep) {
+  if (!trace) return; const { key, i, p } = trace; trace = null; box.classList.remove('adding'); $('#trace').hidden = true; sel = { key, i };
+  if (keep && p.path.length) change(key, i, l => l[i] = p); else draw();
+}
+
 /* ---- map ---- */
 function place() {
   const w = box.clientWidth, h = box.clientHeight, W = size[0] * view.k, H = size[1] * view.k;
   view.x = W <= w ? (w - W) / 2 : Math.min(0, Math.max(w - W, view.x));
   view.y = H <= h ? (h - H) / 2 : Math.min(0, Math.max(h - H, view.y));
+  lines.forEach(placeLine);
   img.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
   for (const el of pinsEl.children) {
     const [x, y] = toPx(el._p.x, el._p.y); el.style.left = x * view.k + view.x + 'px'; el.style.top = y * view.k + view.y + 'px';
@@ -191,32 +306,39 @@ function zoom(f, cx = box.clientWidth / 2, cy = box.clientHeight / 2) {
 }
 const isSel = (o, i) => sel && sel.key === o.key && (sel.i === i || sel.i == null);
 function drawPins() {
-  pinsEl.textContent = '';
-  const list = items().filter(o => !S.off[o.type]), areas = [], pins = [];
+  pinsEl.textContent = ''; $('#paths').textContent = ''; lines = [];
+  const list = items().filter(o => !S.off[o.type]), areas = [], pins = []; let picked = null;
   for (const o of list) o.spots.forEach((p, i) => {
     const on = isSel(o, i), cls = ` ${o.type}${on ? ' sel' : ''}${stage && !on && !(o.type === 'stage' && o.n === stage) ? ' dim' : ''}`;
+    const mine = trace && trace.key === o.key && trace.i === i; let line = null;
+    if (mine) p = trace.p;
+    if (p.path && p.path.length || mine && trace.hover) line = addLine(p, mine ? 'sel' : cls.trim(), o.title, () => pick(o.key, i), mine && trace.hover);
+    if (edit && !trace && !placing && line && sel && sel.key === o.key && (sel.i ?? 0) === i) picked = [o, i, line];
     const a = document.createElement('div'); a.className = 'area' + cls; a._p = p; a._area = true; a.hidden = !p.r; if (p.r) areas.push(a);
     const b = document.createElement('button'), title = o.type === 'scroll' ? p.note || 'Scroll spot' : o.title;
-    b.className = 'pin' + cls; b.innerHTML = art(o); b.title = title; b.setAttribute('aria-label', `${title}, ${o.sub}`); b._p = p;
+    b.className = 'pin' + cls; b.innerHTML = art(o); b.title = title; b.setAttribute('aria-label', `${title}, ${o.sub}`); b._p = p; b._line = line;
     b.onclick = () => { if (b._dragged) { b._dragged = false; return; } pick(o.key, i); };
-    b.onpointerdown = e => { if (edit && !placing) dragPin(e, b, a, o, i); };
+    b.onpointerdown = e => { if (edit && !placing && !trace) dragPin(e, b, a, o, i); };
     pins.push(b);
   });
   if (draft) { const a = document.createElement('div'); a.className = `area sel ${item(placing).type}`; a._p = draft; a._area = true; areas.push(a);
     const b = document.createElement('div'); b.className = `pin sel ${item(placing).type}`; b.innerHTML = art(item(placing)); b._p = draft; pins.push(b); }
   pinsEl.append(...areas);
-  pinsEl.append(...pins); place();
+  pinsEl.append(...pins);
+  if (trace) for (const [x, y] of trace.p.path) { const d = document.createElement('div'); d.className = 'pt'; d._p = { x, y }; pinsEl.append(d); }
+  if (picked) drawBends(...picked);
+  place();
 }
 function dragPin(e, b, a, o, i) {
   e.stopPropagation(); e.preventDefault(); b.setPointerCapture(e.pointerId);
   const x0 = e.clientX, y0 = e.clientY, p = { ...b._p }; let moved = false;
-  b.onpointermove = m => { if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return; moved = true; [p.x, p.y] = toWorld(...local(m)); b._p = a._p = p; place(); };
+  b.onpointermove = m => { if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return; moved = true; [p.x, p.y] = toWorld(...local(m)); b._p = a._p = p; if (b._line) reshape(b._line, p); place(); };
   const end = ok => { b.onpointermove = b.onpointerup = b.onpointercancel = null; if (!moved) return; b._dragged = true;
     setTimeout(() => { if (ok) { sel = { key: o.key, i }; change(o.key, i, l => l[i] = p); } else drawPins(); }, 0); };
   b.onpointerup = () => end(true); b.onpointercancel = () => end(false);
 }
 function pick(key, i, center) {
-  sel = { key, i }; const o = item(key), p = o.spots[i || 0];
+  sel = { key, i }; bend = null; const o = item(key), p = o.spots[i || 0];
   if (center && p) {
     if (S.off[o.type]) { S.off[o.type] = false; save(); drawLayers(); }
     view.k = Math.max(view.k, fitK * 2); const [x, y] = toPx(p.x, p.y);
@@ -226,6 +348,7 @@ function pick(key, i, center) {
   drawPins(); drawCard();
 }
 function setPlacing(key) {
+  if (trace) endTrace(true);
   placing = key; draft = null; if (key) sel = null; box.classList.toggle('adding', !!key);
   const h = $('#hint'); h.hidden = !key; if (key) { h.textContent = 'Click for a pin, or press and drag for a circle'; S.off[item(key).type] = false; if (box.getBoundingClientRect().top < -40) box.scrollIntoView(); }
   draw();
@@ -234,22 +357,29 @@ function setPlacing(key) {
 /* ---- panels ---- */
 function drawCard() {
   const o = sel && item(sel.key), i = sel && (sel.i ?? 0), p = o && o.spots[i];
-  card.hidden = !o || !!placing; if (card.hidden) return;
-  const scroll = o.type === 'scroll', yd = p && Math.round((p.r || 0) * YD);
+  card.hidden = !o || !!placing || !!trace; card.classList.toggle('path', !!(edit && p && p.path)); if (card.hidden) return;   // editing a path: the box moves off the map
+  const scroll = o.type === 'scroll', yd = p && Math.round((p.r || 0) * YD), path = p && p.path;
   card.innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(scroll ? p.note || 'Scroll spot' : o.title)}</h3><div class="muted">${esc(o.sub)}</div>` +
-    (o.how ? `<p>${esc(o.how)}</p>` : '') + (p && p.r ? '<p class="muted">Somewhere in this circle</p>' : '') + (o.video ? `<p><a href="${esc(o.video)}" target="_blank" rel="noopener">Watch the route</a></p>` : '') +
-    (edit && p ? `<label class="muted">Radius: <span id="yd">${yd ? yd + ' yd' : 'exact pin'}</span><input type="range" id="rad" min="0" max="150" value="${yd}"></label>` +
+    (o.how ? `<p>${esc(o.how)}</p>` : '') + (p && p.r ? '<p class="muted">Somewhere in this circle</p>' : '') + (path ? `<p class="muted">${p.loop ? 'Walks this loop' : 'Walks this path'}${p.both ? ', back and forth' : ''}</p>` : '') + (o.video ? `<p><a href="${esc(o.video)}" target="_blank" rel="noopener">Watch the route</a></p>` : '') +
+    (edit && p ? (path ? '' : `<label class="muted">Radius: <span id="yd">${yd ? yd + ' yd' : 'exact pin'}</span><input type="range" id="rad" min="0" max="150" value="${yd}"></label>`) +
       (scroll ? '<input id="note" maxlength="120" placeholder="Note, e.g. on the hut roof" aria-label="Note">' : '') +
-      '<div class="row"><button id="del">Remove</button></div>' : '');
-  card.querySelector('.x').onclick = () => { sel = null; drawPins(); drawCard(); };
+      (path ? `<p class="muted">Drag a white dot to move it, or a small dark dot to add a bend.</p><label class="check"><input type="checkbox" id="both"${p.both ? ' checked' : ''}>Walks back and forth</label>` +
+        (path.length > 1 ? `<label class="check"><input type="checkbox" id="loop"${p.loop ? ' checked' : ''}>Loops back to the pin</label>` : '') : '') +
+      `<div class="row">${o.type !== 'stage' ? '' : !path ? '<button id="tstart">Draw path</button>' : `${bend != null && path[bend] ? '<button id="unbend">Remove this dot</button>' : ''}${p.loop ? '' : '<button id="tstart">Continue path</button>'}<button id="unpath">Remove path</button>`}<button id="del">${path ? 'Remove pin and path' : 'Remove'}</button></div>` : '');
+  card.querySelector('.x').onclick = () => { sel = null; bend = null; drawPins(); drawCard(); };
   if (!edit || !p) return;
   const on = (id, f) => { const e = card.querySelector(id); if (e) e.onclick = f; };
   on('#del', () => { const l = o.spots.filter((_, j) => j !== i); sel = null; setPins(o.key, l.length ? l : null); });
+  const noPath = q => { delete q.path; delete q.loop; delete q.both; };
+  on('#tstart', () => startTrace(o.key, i));
+  on('#unpath', () => { bend = null; change(o.key, i, l => noPath(l[i])); });
+  on('#unbend', () => { const j = bend; bend = null; change(o.key, i, l => { l[i].path.splice(j, 1); if (l[i].path.length < 2) delete l[i].loop; if (!l[i].path.length) noPath(l[i]); }); });
+  for (const f of ['both', 'loop']) on('#' + f, e => { const v = e.target.checked; change(o.key, i, l => { if (v) l[i][f] = true; else delete l[i][f]; }); });
   const rad = card.querySelector('#rad'), setR = q => { const v = +rad.value; if (v) q.r = round(v / YD); else delete q.r; };
-  rad.oninput = () => { $('#yd').textContent = +rad.value ? rad.value + ' yd' : 'exact pin';
+  if (rad) rad.oninput = () => { $('#yd').textContent = +rad.value ? rad.value + ' yd' : 'exact pin';
     for (const e of pinsEl.querySelectorAll('.sel')) { e._p = { ...e._p }; setR(e._p); }
     if (!pinsEl.querySelector('.area.sel')) { const a = document.createElement('div'); a.className = `area sel ${o.type}`; a._area = true; a._p = { ...p }; setR(a._p); pinsEl.prepend(a); } place(); };
-  rad.onchange = () => change(o.key, i, l => setR(l[i]));
+  if (rad) rad.onchange = () => change(o.key, i, l => setR(l[i]));
   const n = card.querySelector('#note');
   if (n) { n.value = p.note || ''; n.onchange = () => change(o.key, i, l => { const v = n.value.replace(/[<>]/g, '').trim(); if (v) l[i].note = v; else delete l[i].note; }); }
 }
@@ -272,7 +402,7 @@ function drawSide() {
     (edit || of('start')[0].spots.length ? `<h2>Start</h2>${of('start').map(row).join('')}` : '') +
     (edit ? '<details><summary>Copy or load all pins</summary><div class="tools"><button id="copy">Copy all pins</button><button id="paste">Load copied pins</button></div></details>' : '');
   side.scrollTop = top;
-  side.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (placing) setPlacing(null); const i = b.dataset.i; pick(b.dataset.go, i == null ? (item(b.dataset.go).spots.length > 1 ? null : 0) : +i, true); });
+  side.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (trace) endTrace(true); if (placing) setPlacing(null); const i = b.dataset.i; pick(b.dataset.go, i == null ? (item(b.dataset.go).spots.length > 1 ? null : 0) : +i, true); });
   side.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { stage = +b.dataset.st; drawSide(); drawPins(); });
   side.querySelectorAll('[data-put]').forEach(b => b.onclick = () => setPlacing(placing === b.dataset.put ? null : b.dataset.put));
   if (edit) {
@@ -285,20 +415,21 @@ function loadCopy(text) {
   if (!d || d.talebound !== 2 || !d.pins || typeof d.pins !== 'object') { say("That isn't a copy of the pins", true); return 0; }
   const known = new Set(TALES.flatMap(t => [...t.stages, ...t.puzzles, ...(t.extras || []), { id: 'start' }, ...(t.pages ? [{ id: 'scroll' }] : [])].map(o => `${t.id}/${o.id}`)));
   const good = p => p && Number.isFinite(p.x) && Number.isFinite(p.y);
+  const goodPath = l => Array.isArray(l) && l.length > 0 && l.length <= MAX_PATH && l.every(c => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite));
   let n = 0;
   for (const [k, l] of Object.entries(d.pins)) if (known.has(k) && Array.isArray(l) && l.length && l.every(good)) {
-    setPins(k, l.map(p => ({ x: p.x, y: p.y, ...(p.r > 0 ? { r: p.r } : {}), ...(p.note ? { note: String(p.note).replace(/[<>]/g, '').slice(0, 120) } : {}) }))); n++;
+    setPins(k, l.map(p => ({ x: p.x, y: p.y, ...(p.r > 0 ? { r: p.r } : {}), ...(goodPath(p.path) ? { path: p.path, ...(p.loop ? { loop: true } : {}), ...(p.both ? { both: true } : {}) } : {}), ...(p.note ? { note: String(p.note).replace(/[<>]/g, '').slice(0, 120) } : {}) }))); n++;
   }
   return n;
 }
 function drawAdmin(bad) {
   if (bad) say(bad, true);
-  const a = $('#admin'), ed = `<button id="edit" aria-pressed="${edit}">${edit ? 'Done editing' : 'Edit pins'}</button>${edit ? `<button id="undo"${undo.length ? '' : ' disabled'}>Undo</button>` : ''}`;
+  const a = $('#admin'), ed = `<button id="edit" aria-pressed="${edit}">${edit ? 'Done editing' : 'Edit pins'}</button>${edit ? `<button id="undo"${undo.length || trace ? '' : ' disabled'}>Undo</button>` : ''}`;
   a.innerHTML = mode === null ? '' : admin ? ed + (mode === 'server' ? '<button id="out">Sign out</button>' : '') :
     `<label for="key">Admin key:</label><input type="password" id="key" autocomplete="current-password"><button id="in">Sign in</button>`;
   const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
-  on('#edit', () => { edit = !edit; say(''); box.classList.toggle('editing', edit); if (placing) setPlacing(null); else draw(); });
-  on('#undo', () => { const u = undo.pop(); if (u) { sel = null; setPins(u[0], u[1], true); } });
+  on('#edit', () => { if (trace) endTrace(true); bend = null; edit = !edit; say(''); box.classList.toggle('editing', edit); if (placing) setPlacing(null); else draw(); });
+  on('#undo', () => { if (trace) return undoPoint(); bend = null; const u = undo.pop(); if (u) { sel = null; setPins(u[0], u[1], true); } });
   on('#out', () => { try { localStorage.removeItem(KEYNAME); } catch {} location.reload(); });
   const go = async () => { const k = $('#key').value.trim(); if (!k) return;
     try { const r = await fetch('/api/editor-check', { headers: { 'Authorization': 'Bearer ' + k }, cache: 'no-store' }); if (!r.ok) return drawAdmin('not accepted'); } catch { return drawAdmin("can't reach the server"); }
@@ -307,6 +438,8 @@ function drawAdmin(bad) {
 }
 function draw() { drawAdmin(); drawLayers(); drawSide(); drawPins(); drawCard(); }
 function open(id) {
+  if (trace) endTrace(true);
+  bend = null; $('#paths').textContent = ''; lines = [];
   T = TALES.find(t => t.id === id) || TALES[0]; S.tale = T.id; save(); sel = null; stage = 0; placing = draft = null; box.classList.remove('adding'); $('#hint').hidden = true;
   $('#tabs').innerHTML = TALES.map(t => `<button data-id="${t.id}" aria-pressed="${t === T}">${esc(t.name)}</button>`).join('');
   for (const b of $('#tabs').children) b.onclick = () => { location.hash = b.dataset.id; };
@@ -317,12 +450,13 @@ function open(id) {
 /* ---- drag, pinch, wheel, placing ---- */
 const P = new Map(); let down = null;
 box.addEventListener('pointerdown', e => {
-  if (e.target.closest('#card,#zoom,#layers')) return;
+  if (e.target.closest('#card,#zoom,#layers,#trace')) return;
   P.set(e.pointerId, [e.clientX, e.clientY]);
   if (P.size === 1) { down = { x: e.clientX, y: e.clientY, moved: false }; if (placing) { const [x, y] = toWorld(...local(e)); draft = { x, y }; drawPins(); } }
   else if (draft) { draft = null; drawPins(); }   // a second finger = pinch, not a circle
 });
 addEventListener('pointermove', e => {
+  if (trace && !P.size && e.pointerType === 'mouse') { trace.hover = trace.p.path.length < MAX_PATH && box.contains(e.target) && !e.target.closest('#trace,#zoom,#layers') ? toWorld(...local(e)) : null; drawPins(); }
   if (!P.has(e.pointerId)) return;
   const old = P.get(e.pointerId), now = [e.clientX, e.clientY], r = box.getBoundingClientRect();
   if (P.size === 1) {
@@ -340,13 +474,16 @@ const up = e => {
   if (!P.delete(e.pointerId)) return;
   if (P.size) { down = { x: [...P.values()][0][0], y: [...P.values()][0][1], moved: true }; return; }
   box.classList.remove('drag');
+  if (trace) { if (e.type === 'pointerup' && !down.moved) tracePoint(e); return; }
   if (draft) {
     const key = placing, p = draft; setPlacing(null); if (e.type !== 'pointerup') return;
     const l = [...item(key).spots, p]; sel = { key, i: l.length - 1 }; setPins(key, l);
   }
 };
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
-addEventListener('keydown', e => { if (e.key === 'Escape' && placing) setPlacing(null); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && placing) setPlacing(null);
+  if (!trace || e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') endTrace(false); else if (e.key === 'Backspace') { e.preventDefault(); undoPoint(); } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') endTrace(true); });
 box.addEventListener('wheel', e => { if (e.target.closest('#card')) return; e.preventDefault(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 16 : 1))) * .006), ...local(e)); }, { passive: false });
 $('#zin').onclick = () => zoom(1.5); $('#zout').onclick = () => zoom(1 / 1.5); $('#zfit').onclick = fit;
 new ResizeObserver(() => { if (!img.naturalWidth) return; const was = view.k <= fitK * 1.01; fitScale(); if (was || view.k < fitK) view.k = fitK; place(); }).observe(box);

@@ -14,8 +14,9 @@ straight from the site folder.
                           everyone without the editor key. Writes data/<team>/<tier>/<boss>/groups-flags.json
                           -> {"ok": true, "flags": {pull: {"at": time, "note": ...}}}
   PUT /api/talebound      save one Talebound map marker (talebound/, editor key): body {"key": "<tale>/<marker>", "pins":
-                          [{"x": map tile, "y": map tile, "r": radius (optional), "note": text (optional)}, ...] or null to go
-                          back to the page's own position}. Writes data/talebound/pins.json -> {"ok": true, "pins": {...}}
+                          [{"x": map tile, "y": map tile, "r": radius, "note": text, "path": [[x, y], ...] = the route
+                          it walks on from there, "loop": true, "both": true (all but x and y optional)}, ...] or null to
+                          remove it}. Writes data/talebound/pins.json -> {"ok": true, "pins": {...}}
   PUT /api/poll/vote      the end of season availability poll (poll.html): one raider's answers, no key (the page has no
                           sign-in, by design): body {"name": roster name, "q": [Dec 30th answer, third night answer] ("yes" |
                           "no" | null), "w": [{"end": "YYYY-MM-DD", "d": {"tue": [from, to], ...}}, ...]}. Times are
@@ -162,10 +163,13 @@ def tale_pins(pins):
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
     out = []
     for p in pins:
-        if not isinstance(p, dict) or set(p) - {'x', 'y', 'r', 'note'} or not num(p.get('x'), 0, 64) or not num(p.get('y'), 0, 64): return None
+        if not isinstance(p, dict) or set(p) - {'x', 'y', 'r', 'note', 'path', 'loop', 'both'} or not num(p.get('x'), 0, 64) or not num(p.get('y'), 0, 64): return None
         if 'r' in p and not num(p['r'], 0.0001, 1): return None
         if 'note' in p and not (isinstance(p['note'], str) and 0 < len(p['note']) <= 120 and not any(ch in p['note'] for ch in '<>')): return None
-        out.append({k: p[k] for k in ('x', 'y', 'r', 'note') if k in p})
+        if 'path' in p and not (isinstance(p['path'], list) and 1 <= len(p['path']) <= 80 and
+                                all(isinstance(c, list) and len(c) == 2 and num(c[0], 0, 64) and num(c[1], 0, 64) for c in p['path'])): return None
+        if any(k in p and (p[k] is not True or 'path' not in p) for k in ('loop', 'both')): return None
+        out.append({k: p[k] for k in ('x', 'y', 'r', 'note', 'path', 'loop', 'both') if k in p})
     return out
 
 PULL_KEY = re.compile(r'^[A-Za-z0-9_.-]{1,80}#[0-9]{1,4}$')        # a pull: its log's name and its number in that log
@@ -347,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(503, {'ok': False, 'error': 'saving is off (no editor key on the server)'})
         if not self.authorized(EDITOR_KEY):
             return self.reply(401, {'ok': False, 'error': 'bad editor key'})
-        data = self.read_body(16384)
+        data = self.read_body(131072)
         if data is None:
             return
         try:
