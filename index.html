@@ -28,13 +28,16 @@ section{position:relative;display:flex;justify-content:space-between;gap:20px;mi
 .btn img{display:block;margin-right:10px;flex:none}
 a.btn{transition:border-color .15s,color .15s}
 a.btn:hover{border-color:var(--accent);color:var(--accent)}
-/* emergent trees: a tree over the button's name */
-.btn.grow{flex-direction:column;width:236px;height:auto;padding:14px 0 15px}
-.btn.grow img{margin:0 0 12px}
+/* emergent trees: the description from its page, as wide as the column and around the button, so the section is as tall as the others */
+@media (min-width:801px){
+  .trees .txt{display:block;width:100%}
+  .trees .txt::before{content:"";float:right;width:250px;height:72px}
+  .trees .txt p{line-height:23.4px}
+  .trees .btns{position:absolute;right:0;top:24px}
+}
 .about a{color:#7AA9F0;text-decoration:underline;text-underline-offset:2px;border-radius:2px;white-space:nowrap}
 .about a:visited{color:#B394EE}
 .about a:hover{color:var(--ink)}
-.about b{color:var(--ink)}
 .btn.off{opacity:.7;border-color:var(--line);box-shadow:none;color:var(--dim);cursor:not-allowed}
 .btn.off:not(.alien) img{opacity:.55}
 .ic{display:flex;justify-content:center;width:41px;margin-right:10px;flex:none}
@@ -63,7 +66,6 @@ a.btn:hover{border-color:var(--accent);color:var(--accent)}
   .btns{display:block;margin-top:14px}
   .btn{height:52px;font-size:19px;padding:0 18px 0 14px;margin-top:8px}
   .btns .btn:first-child{margin-top:0}
-  .btn.grow{width:auto;height:auto;padding:14px 0}
   .ic,.btn.alien img{width:38px}.ic img{max-height:45px;object-fit:contain}
   .btn.alien img{height:24px}
   .btn.alien b{margin-left:auto;font-size:22px}
@@ -96,9 +98,9 @@ a.btn:hover{border-color:var(--accent);color:var(--accent)}
       <div class="btn off" aria-disabled="true" title="Not open yet"><span class="ic"><img src="img/home/talebound.webp" width="33" height="50" alt=""></span>talebound maps</div></div>
   </section>
   <hr>
-  <section>
-    <div class="txt"><h2>emergent trees</h2><p class="about">in this recently remastered personal project of mine from 2022, i followed the works of <a href="https://thecodingtrain.com/challenges/17-fractal-trees-space-colonization" target="_blank" rel="noopener">Daniel Shiffman</a>, <a href="https://medium.com/@jason.webb/space-colonization-algorithm-in-javascript-6f683b743dc5" target="_blank" rel="noopener">Jason Webb</a>, and <a href="https://algorithmicbotany.org/papers/colonization.egwnp2007.html" target="_blank" rel="noopener">Adam Runions</a>, borrowing features from each and implementing a few of my own to create this simulation that "grows" unique trees upon each iteration.<br><b>it's algorithmic botany.</b></p></div>
-    <div class="btns"><a class="btn grow" href="trees/"><img src="img/home/trees.webp" width="200" height="222" alt=""><span>grow trees</span></a></div>
+  <section class="trees">
+    <div class="txt"><h2>emergent trees</h2><p class="about">in this recently remastered personal project of mine from 2022, i followed the works of <a href="https://thecodingtrain.com/challenges/17-fractal-trees-space-colonization" target="_blank" rel="noopener">Daniel Shiffman</a>, <a href="https://medium.com/@jason.webb/space-colonization-algorithm-in-javascript-6f683b743dc5" target="_blank" rel="noopener">Jason Webb</a>, and <a href="https://algorithmicbotany.org/papers/colonization.egwnp2007.html" target="_blank" rel="noopener">Adam Runions</a>, borrowing features from each and implementing a few of my own to create this simulation that "grows" unique trees upon each iteration. it's algorithmic botany.</p></div>
+    <div class="btns"><a class="btn" href="trees/"><span class="ic"><img src="img/home/trees.webp" width="35" height="38" alt=""></span>emergent trees</a></div>
   </section>
   <hr>
   <section aria-hidden="true">

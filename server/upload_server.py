@@ -17,11 +17,10 @@ straight from the site folder.
                           [{"x": map tile, "y": map tile, "r": radius, "note": text, "path": [[x, y], ...] = the route
                           it walks on from there, "loop": true, "both": true (all but x and y optional)}, ...] or null to
                           remove it}. Writes data/talebound/pins.json -> {"ok": true, "pins": {...}}
-  PUT /api/poll/vote      the end of season availability poll (poll.html): one raider's answers, no key (the page has no
-                          sign-in, by design): body {"name": roster name, "d30": Dec 30th answer ("yes" | "no" |
-                          null), "r": {"tue": place, "fri", "sat", "sun", "mon"}} (1 = first choice, 0 = can't make it,
-                          null = not ranked), "tag": the browser's random ID (optional; goes in the log only, never
-                          in votes.json or a reply). Saves data/poll/votes.json and adds
+  PUT /api/poll/vote      the 3rd raid night availability poll (poll.html): one raider's answers, no key (the page has no
+                          sign-in, by design): body {"name": roster name, "d": {"2026-12-29": 1 = can | 0 = can't, ...}}
+                          (POLL_DATES only; a day left out = not answered), "tag": the browser's random ID (optional; goes in
+                          the log only, never in votes.json or a reply). Saves data/poll/votes.json and adds
                           a snapshot line (when, who, before, after, tag) to data/poll/.votes-log.jsonl (dot file: never served)
                           -> {"ok": true, "votes": {...}}
   PUT /api/poll/open      the home page's on / off switch for the poll button (editor key): body {"open": true | false}
@@ -50,7 +49,7 @@ Settings come from environment variables (set in the systemd unit):
   TAYNALYSIS_EDITOR_FILE file holding the editor key (groups only) (default /etc/taynalysis/editor-key)
   TAYNALYSIS_PORT        local port Caddy forwards to              (default 8787)
 """
-import hmac, json, os, re, sys, tempfile, threading, time
+import datetime, hmac, json, os, re, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
@@ -86,20 +85,20 @@ GROUP_LOCK = threading.Lock()
 POLL_ROSTER = ('Integralgrip', 'Phurry', 'Roychi', 'Skwup', 'Snakespeare', 'Zynzii', 'Cydk', 'Jeckw', 'Sueldh', 'Tayluor',
                'Waynegry', 'Whispersix', 'Agilitÿ', 'Aktapewpew', 'Bowbot', 'Calexanich', 'Daragnos', 'Kiirelan',
                'Monostereo', 'Neineimuu', 'Progenesis', 'Spellrift', 'Yuña')    # fixed: same list as poll.js ROSTER
-POLL_DAYS = ('tue', 'fri', 'sat', 'sun', 'mon')       # Wednesday / Thursday are the raid nights: never asked
-POLL_RATE = (60, 600)                                  # at most 60 saves per 10 minutes from one address
+# every day asked: Tue / Fri / Sat / Sun / Mon of the raid weeks Dec 29 - Feb 15 (Wednesday / Thursday are the raid nights); same as poll.js
+POLL_DATES = {d.isoformat(): d.strftime('%a %b ') + str(d.day) for d in (datetime.date(2026, 12, 29) + datetime.timedelta(n) for n in range(49))
+              if d.weekday() not in (2, 3)}
+POLL_RATE = (240, 600)                                 # at most 240 saves per 10 minutes from one address (35 days, one save a tap)
 POLL_HITS = {}
 POLL_TAG = re.compile(r'[0-9a-f]{16}')                   # a browser's random ID, made by poll.js
 
 def poll_record(body):
-    """A raider's saved answers from the request body, or None if anything in it isn't allowed. d30: Dec 30th; r: each day's
-    place (1 = first choice, no gaps, no ties), 0 = can't make it, None = not ranked yet."""
-    d30, r = body.get('d30'), body.get('r')
-    if d30 not in ('yes', 'no', None) or not isinstance(r, dict) or set(r) - set(POLL_DAYS): return None
-    if not all(v is None or (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= len(POLL_DAYS)) for v in r.values()): return None
-    ranks = sorted(v for v in r.values() if v)
-    if ranks != list(range(1, len(ranks) + 1)): return None
-    return {'d30': d30, 'r': {k: r.get(k) for k in POLL_DAYS}}
+    """A raider's saved answers from the request body, or None if anything in it isn't allowed. d: {date: 1 can / 0 can't},
+    only the days answered."""
+    d = body.get('d')
+    if not isinstance(d, dict) or set(d) - set(POLL_DATES): return None
+    if not all(type(v) is int and v in (0, 1) for v in d.values()): return None
+    return {'d': {k: d[k] for k in sorted(d)}}
 
 def poll_paths():
     folder = os.path.join(SITE, 'data', 'poll')
@@ -419,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
         with GROUP_LOCK:
             votes = poll_load()
             before = votes.get(name)
-            if before and {k: before.get(k) for k in ('d30', 'r')} == rec:
+            if before and before.get('d') == rec['d']:
                 return self.reply(200, {'ok': True, 'votes': votes})    # nothing changed: no snapshot
             rec['at'] = int(now)
             votes[name] = rec
@@ -500,8 +499,14 @@ def poll_cli(args):
         lines = []
     def show(r):
         if not r: return 'nothing'
+        if 'd' in r:
+            return f"{len(r['d'])} of {len(POLL_DATES)} days answered" + (f", can make {sum(r['d'].values())}" if r['d'] else '')
         if 'r' not in r: return json.dumps(r)              # saved by the first version of the poll (times, not ranks)
         return f"Dec 30th {r['d30'] or 'not answered'} | " + ', '.join(f"{k} {'-' if v is None else 'no' if v == 0 else v}" for k, v in r['r'].items())
+    word = {1: 'can', 0: "can't", None: '-'}
+    def changes(x):                                        # the days this save changed: "Fri Jan 1: can -> can't"
+        a, b = ((x[k] or {}).get('d', {}) for k in ('before', 'after'))
+        return [f"{POLL_DATES.get(k, k)}: {word.get(a.get(k))} -> {word.get(b.get(k))}" for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
     if args[0] == '--history':
         names = {}                                         # browser tag -> the raiders it has voted as, in order
         for x in lines:
@@ -515,6 +520,8 @@ def poll_cli(args):
             print(f"{i:5}  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(x['at']))} UTC  {x['name']}{'  (' + x['note'] + ')' if x.get('note') else ''}{browser(x)}")
             print(f"       before: {show(x['before'])}")
             print(f"       after:  {show(x['after'])}")
+            ch = changes(x)
+            for k in range(0, len(ch), 5): print(f"       {'changed:' if not k else '        '} " + ', '.join(ch[k:k + 5]))
         if not lines: print('No poll changes yet.')
         return
     if args[0] == '--revert' and len(args) == 2 and args[1].isdigit() and 1 <= int(args[1]) <= len(lines):
