@@ -20,7 +20,7 @@
 .intro button:hover,.intro.open button{color:var(--ink)}
 .intro svg{width:16px;height:16px}
 .intro+hr{margin-top:18px}
-section{position:relative;display:flex;justify-content:space-between;gap:12px;min-height:178.5px;padding:24px 0}
+section{position:relative;display:flex;justify-content:space-between;gap:20px;min-height:178.5px;padding:24px 0}
 .txt{width:308px;flex:none;display:flex;flex-direction:column;align-items:flex-start}
 .txt p{margin:5px 0 0;color:var(--muted)}
 .btns{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
@@ -28,6 +28,13 @@ section{position:relative;display:flex;justify-content:space-between;gap:12px;mi
 .btn img{display:block;margin-right:10px;flex:none}
 a.btn{transition:border-color .15s,color .15s}
 a.btn:hover{border-color:var(--accent);color:var(--accent)}
+/* emergent trees: a tree over the button's name */
+.btn.grow{flex-direction:column;width:236px;height:auto;padding:14px 0 15px}
+.btn.grow img{margin:0 0 12px}
+.about a{color:#7AA9F0;text-decoration:underline;text-underline-offset:2px;border-radius:2px;white-space:nowrap}
+.about a:visited{color:#B394EE}
+.about a:hover{color:var(--ink)}
+.about b{color:var(--ink)}
 .btn.off{opacity:.7;border-color:var(--line);box-shadow:none;color:var(--dim);cursor:not-allowed}
 .btn.off:not(.alien) img{opacity:.55}
 .ic{display:flex;justify-content:center;width:41px;margin-right:10px;flex:none}
@@ -56,6 +63,7 @@ a.btn:hover{border-color:var(--accent);color:var(--accent)}
   .btns{display:block;margin-top:14px}
   .btn{height:52px;font-size:19px;padding:0 18px 0 14px;margin-top:8px}
   .btns .btn:first-child{margin-top:0}
+  .btn.grow{width:auto;height:auto;padding:14px 0}
   .ic,.btn.alien img{width:38px}.ic img{max-height:45px;object-fit:contain}
   .btn.alien img{height:24px}
   .btn.alien b{margin-left:auto;font-size:22px}
@@ -89,9 +97,8 @@ a.btn:hover{border-color:var(--accent);color:var(--accent)}
   </section>
   <hr>
   <section>
-    <div class="txt"><h2>emergent art</h2><p>pictures that grow by themselves from a few small rules.</p></div>
-    <div class="btns"><a class="btn" href="trees/"><span class="ic"><picture><source srcset="img/home/trees-still.webp" media="(prefers-reduced-motion:reduce)"><img src="img/home/trees.webp" width="44" height="48" alt=""></picture></span>emergent trees</a>
-      <div class="btn off alien" aria-hidden="true"><img src="img/home/glitch-1.webp" width="42" height="27" alt=""><span>☊⟒⌰⌰⎍⌰⏃⍀ ⏃⎍⏁⍜⋔⏃⏁⏃</span><b>&gt;</b></div></div>
+    <div class="txt"><h2>emergent trees</h2><p class="about">in this recently remastered personal project of mine from 2022, i followed the works of <a href="https://thecodingtrain.com/challenges/17-fractal-trees-space-colonization" target="_blank" rel="noopener">Daniel Shiffman</a>, <a href="https://medium.com/@jason.webb/space-colonization-algorithm-in-javascript-6f683b743dc5" target="_blank" rel="noopener">Jason Webb</a>, and <a href="https://algorithmicbotany.org/papers/colonization.egwnp2007.html" target="_blank" rel="noopener">Adam Runions</a>, borrowing features from each and implementing a few of my own to create this simulation that "grows" unique trees upon each iteration.<br><b>it's algorithmic botany.</b></p></div>
+    <div class="btns"><a class="btn grow" href="trees/"><img src="img/home/trees.webp" width="200" height="222" alt=""><span>grow trees</span></a></div>
   </section>
   <hr>
   <section aria-hidden="true">
