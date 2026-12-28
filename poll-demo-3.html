@@ -1,4 +1,279 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Taynalysis</title>
-<meta http-equiv="refresh" content="0; url=./"><script>location.replace('./');</script></head>
-<body style="background:#121113;color:#a19ba0;font:16px system-ui"><p><a href="./" style="color:#ec8ab8">Go to the home page</a></p></body></html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>3rd raid night poll, can / can't (demo) · Taynalysis</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=Anton&family=Fira+Sans:wght@500;600&display=swap">
+<link rel="stylesheet" href="poll.css">
+<!-- Demo 3 (Taylor 2026-12-21: "like ranked choice but without the rank and assumes the regularly scheduled time slot. just
+     check days you can/cant"): each raider marks Tue / Fri / Sat / Sun / Mon as can or can't, at the standard raid time; the
+     third night is the day the most can make. Made-up answers (demo 2's, ranks turned into can / can't), saves nothing,
+     reachable only by its direct link. -->
+<style>
+.rcol{gap:16px}
+.rcol .sec{padding:16px 18px 18px}
+.sec h3{font:700 1.15rem var(--f-display);color:var(--muted);margin:0 0 12px;letter-spacing:.01em}
+
+/* can / can't */
+.rk.locked .rrow{opacity:.5}
+.rhow{font:600 .86rem var(--f-display);color:var(--muted);margin:2px 0 12px;line-height:1.3}
+.rtime{display:flex;align-items:center;gap:8px;margin:8px 0 10px;padding:7px 10px;border:1px solid rgba(236,138,184,.45);border-radius:6px;background:rgba(236,138,184,.08);font:600 .9rem var(--f-display);color:var(--ink);line-height:1.25}
+.rtime svg{flex:none}.rtime b{color:var(--accent);white-space:nowrap}.rtime small{font:600 .78rem var(--f-display);color:var(--muted);white-space:nowrap}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rrow+.rrow{margin-top:7px}
+.rrow .dname{font:600 1.05rem var(--f-display);white-space:nowrap}
+.rseg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none;background:var(--bg)}
+.rseg button{border:0;background:transparent;font:700 .92rem var(--f-display);width:76px;height:30px;padding:0;cursor:pointer;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.rseg button+button{border-left:1px solid var(--line)}
+.rseg button:hover:not(:disabled){background:rgba(236,138,184,.14)}
+.rseg button:disabled{cursor:default}
+.rseg button.y{color:var(--ok)}.rseg button.n{color:var(--crit)}
+.rseg button.y.on{background:var(--ok);color:#121113}
+.rseg button.n.on{background:var(--crit);color:#121113}
+.rk .hint{text-align:left;margin-top:10px}
+
+/* third night result */
+.win{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+.win b{font:700 34px var(--f-display);color:var(--accent);letter-spacing:.03em;text-transform:uppercase;line-height:1}
+.win span{font:600 .95rem var(--f-display);color:var(--muted)}
+#result{container-type:inline-size}
+/* one grid per day (same columns, so they line up); a narrow card puts the names under the bar */
+.dt .dr{display:grid;grid-template-columns:92px minmax(0,1fr) minmax(0,1.5fr) 104px;grid-template-areas:"day can who res";align-items:center;column-gap:16px;row-gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+.dt .dr.hr{padding:0 0 6px}
+.dt .h{font:600 .78rem var(--f-display);color:var(--muted);white-space:nowrap}
+.dt .r{text-align:right}
+.dt .c,.dt .h{min-width:0}
+.a-day{grid-area:day}.a-can{grid-area:can}.a-who{grid-area:who}.a-res{grid-area:res}
+.dt .dn2{font:700 1.1rem var(--f-display);cursor:pointer}
+.dt .dn2:hover,.dt .dn2.sel{color:var(--accent)}
+.dt .res2{font:600 .9rem var(--f-display);color:var(--muted);white-space:nowrap}
+.dt .res2.w{color:var(--accent);font-weight:700}
+.cm{display:flex;align-items:center;gap:8px}
+.cm .tr{position:relative;flex:1;height:12px;border-radius:6px;background:#232125;overflow:hidden;display:flex}
+.cm .tr i{height:100%;display:block}
+.cm .tr .y{background:#2f9e58}.cm .tr .n{background:var(--crit);opacity:.85}
+.cm .tr.hi{box-shadow:0 0 0 2.5px #fff,0 0 10px 2px rgba(255,255,255,.45);overflow:visible}
+.cm .tr.hi .y{border-radius:6px 0 0 6px}
+.cm b{font:700 .95rem var(--f-display);width:22px;text-align:right}
+.cm b.hi{color:#fff}
+.nos{display:flex;flex-wrap:wrap;gap:1px 10px;font:600 13px/1.3 var(--f-display)}
+.nos .lb{color:var(--crit);font-weight:700}
+.nos .na{color:#6e6e74}
+.nos .none{color:#6e6e74;font-weight:600}
+.rkey{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:12px;font:600 .82rem var(--f-display);color:var(--muted)}
+.rkey .o{display:flex;align-items:center;gap:6px}
+.rkey .sw{width:18px;height:11px;border-radius:3px}
+.rkey .sh{width:22px;height:12px;border-width:2.5px}
+
+/* everyone */
+.mx{display:grid;grid-template-columns:minmax(0,150px) repeat(5,minmax(0,1fr));align-items:center;row-gap:2px}
+/* the line under the headings is ONE line across the table: a piece under each heading can land on different pixels */
+.mx{position:relative}
+.mx::before{content:"";position:absolute;grid-row:1/2;grid-column:1/-1;left:0;right:0;bottom:0;height:1px;background:var(--line)}
+.mx .mh{align-self:end;font:700 .95rem var(--f-display);text-align:center;padding:0 0 7px;cursor:pointer;white-space:nowrap;user-select:none}
+.mx .mh:hover,.mx .mh.sel{color:var(--accent)}
+.mx .mh.first{text-align:left;cursor:default;color:var(--muted);font-weight:600;font-size:.8rem}
+.mx .nm2{font:600 14px var(--f-display);white-space:nowrap;display:flex;align-items:center;gap:6px;overflow:hidden;height:24px;padding-left:4px}
+.mx .cl2{display:flex;justify-content:center;align-items:center;height:24px}
+.mx .rowbg{grid-column:1/-1;height:24px;border-radius:4px}
+.mx .nm2,.mx .cl2{position:relative;z-index:1}
+.mx .rowbg.alt{background:rgba(255,255,255,.025)}
+.mx .rowbg.me{background:rgba(244,140,186,.14);box-shadow:inset 0 0 0 1px rgba(244,140,186,.35)}
+.mx .nm2.me{font-weight:700}
+.mx .nm2.nv{opacity:.45}
+.pill{min-width:30px;height:19px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font:700 13px var(--f-display);padding:0 7px}
+.pill.y{background:#2f9e58;color:#0d1a12}
+.pill.x{color:var(--crit);border:1.5px solid rgba(255,107,94,.55)}
+.pill.na{color:#4a464a}
+.wri{display:inline-block}
+
+/* the right column's last card fills down to the survey's end; yet to vote only fits its names (Taylor 2026-12-28) */
+@media (min-width:1101px){.rcol .sec:last-child{flex:1}}
+/* the survey follows the page while you scroll; taller than the window, it scrolls to its own end first (--sh = its height) */
+body{overflow-x:clip}
+@media (min-width:1101px){#survey{position:sticky;top:min(24px,calc(100vh - var(--sh,0px) - 24px));align-self:start;z-index:5}}
+@media (max-width:700px){
+  .page{padding:12px 10px 32px}
+  .rcol .sec,.col .sec{padding:12px}
+  .title h1{font-size:38px}
+  .mx{grid-template-columns:minmax(0,112px) repeat(5,minmax(0,1fr))}
+  .mx .nm2{font-size:13px;gap:4px;padding-left:2px}
+  .mx .mh{font-size:.85rem}
+  .pill{min-width:24px;padding:0 5px;font-size:12px}
+  .win b{font-size:28px}
+}
+@media (max-width:380px){.rseg button{width:68px}}
+@container (max-width:640px){
+  .dt .dr{grid-template-columns:84px minmax(0,1fr) 104px;grid-template-areas:"day can res" ". who who"}
+  .dt .h.a-who{display:none}
+}
+@container (max-width:420px){
+  .dt .dr{grid-template-columns:76px minmax(0,1fr) 86px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <p class="demo-note"><b>Demo</b> with made up data · can / can't</p>
+  <div class="top">
+    <div class="col" id="survey"></div>
+    <div class="col rcol"><section class="sec" id="result"></section><section class="sec" id="everyone"></section></div>
+  </div>
+</div>
+<script>
+'use strict';
+const COL = {deathknight: '#C41E3A', demonhunter: '#A330C9', druid: '#FF7C0A', evoker: '#33937F', hunter: '#AAD372', mage: '#3FC7EB',
+  monk: '#00FF98', paladin: '#F48CBA', priest: '#FFFFFF', rogue: '#FFF468', shaman: '#0070DD', warlock: '#8788EE', warrior: '#C69B6D'};
+// the 23 raiders (same as poll.js ROSTER): name, class, role, emoji
+const ROSTER = [['Integralgrip', 'deathknight', 'tank', '💪'], ['Phurry', 'warrior', 'tank', '🦊'], ['Roychi', 'monk', 'heal', '🐼'],
+  ['Skwup', 'paladin', 'heal', '😇'], ['Snakespeare', 'priest', 'heal', '🐍'], ['Zynzii', 'shaman', 'heal', '🌊'],
+  ['Cydk', 'deathknight', 'dps', '☠️'], ['Jeckw', 'rogue', 'dps', '🗡️'], ['Sueldh', 'demonhunter', 'dps', '🦇'], ['Tayluor', 'paladin', 'dps', '☀️'],
+  ['Waynegry', 'warrior', 'dps', '😤'], ['Whispersix', 'warrior', 'dps', '🍆'], ['Agilitÿ', 'hunter', 'dps', '👾'], ['Aktapewpew', 'hunter', 'dps', '🏹'],
+  ['Bowbot', 'hunter', 'dps', '🤖'], ['Calexanich', 'priest', 'dps', '👻'], ['Daragnos', 'warlock', 'dps', '🐉'], ['Kiirelan', 'druid', 'dps', '🦉'],
+  ['Monostereo', 'warlock', 'dps', '🎧'], ['Neineimuu', 'mage', 'dps', '❄️'], ['Progenesis', 'demonhunter', 'dps', '🧬'], ['Spellrift', 'mage', 'dps', '🌀'],
+  ['Yuña', 'priest', 'dps', '💜']];
+const RINFO = Object.fromEntries(ROSTER.map(r => [r[0], r])), T = ROSTER.length;
+const PDAYS = ['tue', 'fri', 'sat', 'sun', 'mon'], DAYNAME = {tue: 'Tuesday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday', mon: 'Monday'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
+// the standard raid time, 8:30 PM - 11:30 PM Eastern (EST all season), shown in the viewer's own time zone like poll.js
+const REF = new Date('2027-01-15T17:00:00Z'), DELTA = -REF.getTimezoneOffset() + 300;
+const TZ = (() => { try { return new Intl.DateTimeFormat('en-US', {timeZoneName: 'short'}).formatToParts(REF).find(x => x.type === 'timeZoneName').value; } catch (e) { return 'local time'; } })();
+const clock = min => { min = ((min % 1440) + 1440) % 1440; const h = Math.floor(min / 60), m = min % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'AM' : 'PM'}`; };
+const RAIDTIME = `${clock(20 * 60 + 30 + DELTA)}–${clock(23 * 60 + 30 + DELTA)}`;
+
+// ---------- made-up answers: [Tue, Fri, Sat, Sun, Mon], 1 = can, 0 = can't; Dec 30th ----------
+const DEMO_TODAY = '2026-12-28', LAST = '2027-02-15';
+const RAW = {
+  Integralgrip: [0, 1, 1, 1, 0], Phurry: [1, 1, 0, 0, 1], Roychi: [1, 1, 1, 1, 0], Skwup: [1, 1, 1, 0, 1], Snakespeare: [1, 1, 1, 1, 0],
+  Zynzii: [1, 1, 1, 1, 1], Jeckw: [0, 1, 1, 0, 0], Sueldh: [1, 1, 1, 1, 0], Tayluor: [1, 1, 1, 1, 0], Waynegry: [1, 1, 1, 0, 1],
+  Whispersix: [0, 1, 1, 1, 1], 'Agilitÿ': [1, 1, 1, 1, 1], Aktapewpew: [1, 1, 1, 0, 1], Bowbot: [0, 1, 1, 1, 0], Calexanich: [1, 1, 0, 1, 1],
+  Daragnos: [1, 1, 0, 0, 1], Kiirelan: [1, 1, 1, 1, 0], Monostereo: [1, 1, 1, 0, 1], Neineimuu: [1, 1, 1, 1, 1], Progenesis: [1, 1, 1, 0, 1],
+  Spellrift: [0, 0, 0, 0, 0], 'Yuña': [0, 1, 1, 1, 0]};
+let votes = Object.fromEntries(Object.entries(RAW).map(([n, a]) => [n, {r: Object.fromEntries(PDAYS.map((k, i) => [k, !!a[i]]))}]));
+let me = 'Tayluor';
+let sortDay = '';          // everyone: sorted by this day ('' = roster order)
+
+// ---------- dates (only for "N scheduled raid nights remain") ----------
+const D = iso => new Date(iso + 'T12:00:00Z');
+const isoOf = d => d.toISOString().slice(0, 10);
+const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
+const dow = iso => D(iso).getUTCDay();
+const cancelled = iso => ['2026-12-23', '2026-12-24', '2026-12-31'].includes(iso);
+function remaining(){ let n = 0; for (let iso = DEMO_TODAY; iso <= LAST; iso = addDays(iso, 1)) if ([3, 4].includes(dow(iso)) && !cancelled(iso)) n++; return n; }
+
+// ---------- answers: r[day] = true (can) / false (can't) / null (not answered) ----------
+const blank = () => ({r: Object.fromEntries(PDAYS.map(k => [k, null]))});
+const voted = n => { const v = votes[n]; return !!v && PDAYS.some(k => v.r[k] != null); };
+const who = (k, a) => ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] === a);
+const canMake = k => who(k, true).length;
+const unanswered = k => ROSTER.filter(r => !votes[r[0]] || votes[r[0]].r[k] == null);
+function standings(){
+  const order = PDAYS.slice().sort((a, b) => canMake(b) - canMake(a) || PDAYS.indexOf(a) - PDAYS.indexOf(b));
+  const top = canMake(order[0]);
+  return {order, top, best: top ? order.filter(k => canMake(k) === top) : []};
+}
+
+function setDay(k, a){
+  const rec = votes[me] || (votes[me] = blank());
+  rec.r[k] = rec.r[k] === a ? null : a;                                 // tap your answer again: not answered
+  if (!voted(me)) delete votes[me];
+  render();
+}
+
+// ---------- drawing ----------
+const pill = x => x == null ? '<span class="pill na">–</span>' : x ? '<span class="pill y">✓</span>' : '<span class="pill x">✕</span>';
+const roleIcon = role => `<i class="wri ${role}"></i>`;
+const nameSpan = ([n, c]) => `<span style="color:${COL[c]}">${esc(n)}</span>`;
+const CK = '<svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5l3.5 3.5 6.5-8"/></svg>';
+const XX = '<svg width="11" height="11" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg>';
+
+function badge(r){
+  const [n, cls, role, emo] = r, v = voted(n), on = n === me;
+  const c = v ? PDAYS.filter(k => votes[n].r[k] === true).length : 0;
+  const end = v ? `<span class="cks" style="font:600 13px var(--f-display);color:#6f6a6e">${c} of 5 days</span>` : `<span class="em">${emo}</span>`;
+  return `<button type="button" class="badge${v ? ' voted' : ''}${on ? ' on' : ''}" data-n="${esc(n)}" role="option" aria-selected="${on}"><i class="ri ${role}"></i><img class="ci" src="img/poll/classicon_${cls}.jpg" alt=""><span class="bn" style="color:${COL[cls]}">${esc(n)}</span>${end}</button>`;
+}
+function surveyHTML(){
+  const n = remaining(), rec = me ? (votes[me] || blank()) : blank(), lock = !me;
+  const unset = me ? PDAYS.filter(k => rec.r[k] == null) : [];
+  const hint = lock ? 'Pick your name in "who are you?" first.' : unset.length && unset.length < 5 ? `Still to answer: ${unset.map(k => DAYNAME[k]).join(', ')}` : '';
+  const ytv = ROSTER.filter(r => !voted(r[0]));
+  return `<div class="title"><h1><a href="./"><span class="acc">T</span>A<span class="acc">Y</span>NALYSIS</a></h1><h2>3rd raid night<br>availability poll</h2>
+      <p class="count"><b>${n}</b> scheduled raid night${n === 1 ? '' : 's'} remain</p></div>
+    <div class="sec who"><div class="row"><p class="step">who are you?</p><button type="button" class="pick" id="pick" aria-haspopup="listbox" aria-expanded="false" style="${me ? `color:${COL[RINFO[me][1]]}` : ''}">${me ? esc(me) : 'select your name'}</button></div>
+      <div class="list" id="list" role="listbox"></div></div>
+    <div class="sec rk${lock ? ' locked' : ''}"><p class="step">which days could you do a third night?</p>
+      <div class="rtime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ec8ab8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5.5l3.5 2"/></svg><span>Same as a standard raid: <b>${RAIDTIME}</b> <small>${esc(TZ)}</small></span></div>
+      <p class="rhow">Mark every day you can or can't make.</p>
+      ${PDAYS.map(k => { const v = rec.r[k];
+        return `<div class="rrow"><span class="dname">${DAYNAME[k]}</span><span class="rseg" data-k="${k}"><button type="button" data-v="1" class="y${v === true ? ' on' : ''}"${lock ? ' disabled' : ''} aria-label="${DAYNAME[k]}: can make it">${CK}can</button><button type="button" data-v="0" class="n${v === false ? ' on' : ''}"${lock ? ' disabled' : ''} aria-label="${DAYNAME[k]}: can't make it">${XX}can't</button></span></div>`; }).join('')}
+      <div class="hint">${hint}</div>
+    </div>
+    <div class="sec"><div class="ytv"><p class="step">yet to vote <span class="ytc">· ${ytv.length}</span></p>${ytv.length ? ytv.map(nameSpan).join('') : '<span class="all">Everyone has voted</span>'}</div></div>`;
+}
+
+function resultHTML(S){
+  let h = `<h3>third night · most raiders free</h3>`;
+  h += !S.top ? `<div class="win"><span>No answers yet</span></div>`
+    : S.best.length > 1 ? `<div class="win"><b>Tie</b><span>${S.best.map(k => DAYNAME[k]).join(' and ')}, ${S.top} of ${T} can make each</span></div>`
+    : `<div class="win"><b>${DAYNAME[S.best[0]]}</b><span>${S.top} of ${T} can make it</span></div>`;
+  h += `<div class="dt"><div class="dr hr"><div class="h a-day">Day</div><div class="h a-can">Can make it</div><div class="h a-who">Can't make it</div><div class="h r a-res">Result</div></div>`;
+  let place = 0, prev = -1;
+  S.order.forEach((k, i) => {
+    const cm = canMake(k), no = who(k, false), un = unanswered(k), hi = cm >= 20;
+    if (cm !== prev){ place = i + 1; prev = cm; }
+    const res = !cm ? `<span class="res2">Nobody can</span>` : S.best.includes(k) ? `<span class="res2 w">${S.best.length > 1 ? 'Tied 1st' : 'Most free'}</span>` : `<span class="res2">${ORD[place]}</span>`;
+    const names = (no.length ? `<span class="lb">${no.length} ✕</span>${no.map(nameSpan).join('')}` : `<span class="none">Everyone who answered can</span>`)
+      + (un.length ? `<span class="na" title="${un.map(r => esc(r[0])).join(', ')}">${un.length} not answered</span>` : '');
+    h += `<div class="dr"><div class="c dn2 a-day${sortDay === k ? ' sel' : ''}" data-sort="${k}" title="Sort everyone by ${DAYNAME[k]}">${DAYNAME[k]}</div>
+      <div class="c a-can"><div class="cm" title="${cm} of ${T} raiders can make ${DAYNAME[k]}, ${no.length} can't"><div class="tr${hi ? ' hi' : ''}"><i class="y" style="width:${cm / T * 100}%"></i><i class="n" style="width:${no.length / T * 100}%"></i></div><b class="${hi ? 'hi' : ''}">${cm}</b></div></div>
+      <div class="c a-who"><div class="nos">${names}</div></div>
+      <div class="c r a-res">${res}</div></div>`;
+  });
+  h += `</div><div class="rkey"><span class="o"><span class="sh"></span>20+ can make it</span><span class="o"><span class="sw" style="background:#2f9e58"></span>Can</span><span class="o"><span class="sw" style="background:var(--crit)"></span>Can't</span><span class="o"><span class="sw" style="background:#232125"></span>Not answered</span></div>`;
+  return h;
+}
+function everyoneHTML(){
+  let rows = ROSTER.slice();
+  if (sortDay){ const key = r => { const v = votes[r[0]]; const x = v ? v.r[sortDay] : null; return x === true ? 0 : x === false ? 1 : 2; };
+    rows = rows.map((r, i) => [r, i]).sort((a, b) => key(a[0]) - key(b[0]) || a[1] - b[1]).map(x => x[0]); }
+  let h = `<h3>everyone</h3><div class="mx"><div class="mh first">${sortDay ? `Sorted by ${DAYNAME[sortDay]}` : 'Tap a day to sort'}</div>${PDAYS.map(k => `<div class="mh${sortDay === k ? ' sel' : ''}" data-sort="${k}">${DAYNAME[k].slice(0, 3)}</div>`).join('')}`;
+  rows.forEach(([n, cls, role], i) => {
+    const v = votes[n], isMe = n === me, gr = i + 2;
+    h += `<div class="rowbg${isMe ? ' me' : i % 2 ? ' alt' : ''}" style="grid-row:${gr}"></div><div class="nm2${isMe ? ' me' : ''}${v ? '' : ' nv'}" style="grid-row:${gr};grid-column:1;color:${COL[cls]}">${roleIcon(role)}${esc(n)}</div>`
+      + PDAYS.map((k, j) => `<div class="cl2" style="grid-row:${gr};grid-column:${j + 2}" title="${esc(n)} · ${DAYNAME[k]}: ${!v ? "hasn't voted" : v.r[k] == null ? 'not answered' : v.r[k] ? 'can make it' : "can't make it"}">${pill(v ? v.r[k] : null)}</div>`).join('');
+  });
+  return h + `</div>`;
+}
+function render(){
+  const listOpen = $('list') && $('list').classList.contains('open');
+  $('survey').innerHTML = surveyHTML();
+  if (listOpen) openList();
+  $('result').innerHTML = resultHTML(standings());
+  $('everyone').innerHTML = everyoneHTML();
+}
+function openList(){ $('list').classList.add('open'); $('pick').setAttribute('aria-expanded', 'true'); $('list').innerHTML = ROSTER.map(badge).join(''); }
+function closeList(){ const L = $('list'); if (L){ L.classList.remove('open'); $('pick').setAttribute('aria-expanded', 'false'); } }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b && b.id === 'pick'){ $('list').classList.contains('open') ? closeList() : openList(); return; }
+  if (b && b.classList.contains('badge')){ me = b.dataset.n; closeList(); render(); return; }
+  if (!e.target.closest('.who')) closeList();
+  if (b && b.closest('.rseg') && !b.disabled){ setDay(b.closest('.rseg').dataset.k, b.dataset.v === '1'); return; }
+  const s = e.target.closest('[data-sort]');
+  if (s){ sortDay = sortDay === s.dataset.sort ? '' : s.dataset.sort; render(); if (s.closest('#result')) $('everyone').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeList(); });
+render();
+new ResizeObserver(() => $('survey').style.setProperty('--sh', $('survey').offsetHeight + 'px')).observe($('survey'));   // for its sticky spot
+</script>
+</body>
+</html>

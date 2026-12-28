@@ -1,9 +1,15 @@
 // The raids page (Taylor's Tayboard design, 2026-12-27): every boss with its pulls per difficulty, then the season's stats.
 // Boss rows and the chart come from each boss's nights.json; the stats from season/nights.json, one record per log written by the
 // uploader's SeasonParser: pulls [UTC start, length, encounter, boss, difficulty, kill, raiders, deaths, last one up, pull number],
-// who {player: {kicks, res, dispels, last, kills, stone, health, rune, gate}}, potions, big [amount, player, ability, target, UTC].
+// who {player: {kicks, res, dispels, last, kills, stone, health, rune, gate}}, potions, hits [[amount, player, ability, target, UTC], ...] (each player's best that night), specs {player: spec id}.
 const $ = id => document.getElementById(id), esc = tlEsc;
 const ENC = {nekzali: '3470', 'entombed-sentinels': '3445', vashnik: '3455', 'lost-explorers': '3497', sszorak: '3420', 'twin-fangs': '3421', 'coiled-altar': '3429', ulatek: '3492'};   // the raid's 8 bosses (Kith'ix is its own raid)
+const QUIT = ['Phypherion', 'Shènròn'];   // left the raid: never in the shout-outs (Taylor 2026-12-27)
+// spec id -> class -> its color, for the names in the shout-outs (same lists as boss.js)
+const SPECS = {250:'Death Knight',251:'Death Knight',252:'Death Knight',577:'Demon Hunter',581:'Demon Hunter',1480:'Demon Hunter',102:'Druid',103:'Druid',104:'Druid',105:'Druid',
+  1467:'Evoker',1468:'Evoker',1473:'Evoker',253:'Hunter',254:'Hunter',255:'Hunter',62:'Mage',63:'Mage',64:'Mage',268:'Monk',269:'Monk',270:'Monk',65:'Paladin',66:'Paladin',70:'Paladin',
+  256:'Priest',257:'Priest',258:'Priest',259:'Rogue',260:'Rogue',261:'Rogue',262:'Shaman',263:'Shaman',264:'Shaman',265:'Warlock',266:'Warlock',267:'Warlock',71:'Warrior',72:'Warrior',73:'Warrior'};
+const CLASS_COLOR = {'Death Knight':'#C41E3A','Demon Hunter':'#A330C9','Druid':'#FF7C0A','Evoker':'#33937F','Hunter':'#AAD372','Mage':'#3FC7EB','Monk':'#00FF98','Paladin':'#F48CBA','Priest':'#FFFFFF','Rogue':'#FFF468','Shaman':'#0070DD','Warlock':'#8788EE','Warrior':'#C69B6D'};
 const CHART = {boss: 'coiled-altar', diff: 16, name: 'mythic Coiled Altar'};
 const base = `data/${TEAM.id}/${TIER}/`, bust = () => '?t=' + Date.now();
 const getJson = async u => { try { const r = await fetch(u + bust(), {cache: 'no-store'}); return r.ok ? await r.json() : null; } catch (e) { return null; } };
@@ -98,22 +104,22 @@ function chart(){
 
 async function drawStats(){
   if (!SEA.length){ $('stats').hidden = true; return; }
-  const P = SEA.flatMap(n => n.pulls.map(p => ({t: p[0], dur: p[1], enc: p[2], boss: p[3], diff: p[4], kill: p[5], n: p[9], raid: p[6], dead: p[7], date: n.date}))).filter(p => p.dur != null);
+  const P = SEA.flatMap(n => n.pulls.map(p => ({t: p[0], dur: p[1], enc: p[2], boss: p[3], diff: p[4], kill: p[5], n: p[9], raid: p[6], dead: p[7], date: n.date, began: Math.min(p[0], n.began || p[0])}))).filter(p => p.dur != null);
   const nights = {}; P.forEach(p => (nights[p.date] ||= []).push(p));
   const kills = P.filter(p => p.kill).length, tier = Object.keys(ENC), down = tier.filter(b => stats(b, 16).kills).length;
-  const secs = Object.values(nights).reduce((a, ps) => a + Math.max(...ps.map(p => p.t + p.dur)) - Math.min(...ps.map(p => p.t)), 0);
+  const secs = Object.values(nights).reduce((a, ps) => a + Math.max(...ps.map(p => p.t + p.dur)) - Math.min(...ps.map(p => p.began)), 0);
   // a night with all 8 bosses killed on Heroic: from its first Heroic pull to the last of the 8 kills
   let clear = null;
   Object.entries(nights).forEach(([date, ps]) => { const h = ps.filter(p => p.diff === 15 && Object.values(ENC).includes(p.enc)), k = {};
     h.filter(p => p.kill).forEach(p => { k[p.enc] = Math.min(k[p.enc] || Infinity, p.t + p.dur); });
     if (Object.keys(k).length < 8) return; const s = Math.max(...Object.values(k)) - Math.min(...h.map(p => p.t)); if (!clear || s < clear.s) clear = {s, date}; });
   // shout-outs: each stat's top player
-  const sum = {}; SEA.forEach(n => Object.entries(n.who || {}).forEach(([w, c]) => Object.entries(c).forEach(([k, v]) => { (sum[k] ||= {})[w] = (sum[k][w] || 0) + v; })));
-  const top = k => { const e = Object.entries(sum[k] || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); if (!e.length) return null; return {who: e.filter(x => x[1] === e[0][1]).slice(0, 2).map(x => x[0]).join(', '), n: num(e[0][1])}; };
-  const hit = SEA.map(n => n.big).filter(Boolean).sort((a, b) => b[0] - a[0])[0], hitOn = hit && P.find(p => hit[4] >= p.t - 2 && hit[4] <= p.t + p.dur + 2);
+  const spec = Object.assign({}, ...SEA.map(n => n.specs || {})), sum = {}; SEA.forEach(n => Object.entries(n.who || {}).filter(([w]) => !QUIT.includes(w)).forEach(([w, c]) => Object.entries(c).forEach(([k, v]) => { (sum[k] ||= {})[w] = (sum[k][w] || 0) + v; })));
+  const top = k => { const e = Object.entries(sum[k] || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); if (!e.length) return null; return {who: e.filter(x => x[1] === e[0][1]).slice(0, 2).map(x => x[0]), n: num(e[0][1])}; };
+  const hit = SEA.flatMap(n => n.hits || (n.big ? [n.big] : [])).filter(h => !QUIT.includes(h[1])).sort((a, b) => b[0] - a[0])[0], hitOn = hit && P.find(p => hit[4] >= p.t - 2 && hit[4] <= p.t + p.dur + 2);
   const rows = [['most interrupts', '', top('kicks')], ['most battle resses', '', top('res')], ['most dispels', '', top('dispels')], ['last one standing', '', top('last'), 'Wipes where they were the last one alive'],
-    ['most kills attended', '', top('kills')], ['healthstone goblin', '', top('stone'), 'Healthstones and Demonic Healthstones'], ['most health potions drank', 'most health potions', top('health')], ['most augment runes used', 'augment runes used', top('rune')],
-    ['biggest hit', '', hit && {who: hit[1], n: big(hit[0])}, hit && `${hit[2]} on ${hit[3]}${hitOn ? ' · ' + pullTip(hitOn).replace('\n', ' · ') : ''}`], ['most demonic gateways taken', 'frequent flyer', top('gate'), 'Demonic Gateways taken during boss pulls']].filter(r => r[2]);
+    ['most kills attended', '', top('kills')], ['most healthstones eaten', 'most healthstones', top('stone'), 'Healthstones and Demonic Healthstones'], ['most health potions drank', 'most health potions', top('health')], ['most augment runes used', 'augment runes used', top('rune'), 'Void-Touched Augment Runes'],
+    ['biggest hit', '', hit && {who: [hit[1]], n: big(hit[0])}, hit && `${hit[2]} on ${hit[3]}${hitOn ? ' · ' + pullTip(hitOn).replace('\n', ' · ') : ''}`], ['most demonic gateways taken', 'frequent flyer', top('gate'), 'Demonic Gateways taken during boss pulls']].filter(r => r[2]);
   // the bottom tiles
   const late = P.map(p => ({...p, m: pastEnd(p.t, p.date)})).filter(p => p.m != null).sort((a, b) => b.m - a.m)[0];
   const quick = P.filter(p => !p.kill && p.raid >= 10 && p.dead >= p.raid && p.dur > 0).sort((a, b) => a.dur - b.dur)[0], hb = await heartbreaker();
@@ -121,9 +127,9 @@ async function drawStats(){
   $('stats').innerHTML = `<h2>season stats</h2>` +
     tile(num(kills), 'boss kills this season', '', 'Every difficulty') + tile(`${down} of ${tier.length}`, 'mythic bosses down') +
     (clear ? tile(hm(clear.s), 'fastest heroic clear', '', `${dayText(clear.date)}\nall 8 bosses, first pull to last kill`) : tile('–', 'fastest heroic clear')) +
-    tile(num(Math.round(secs / 3600)), 'hours raided together', '', `${Object.keys(nights).length} raid nights, first pull to last`) + chart() +
+    tile(num(Math.round(secs / 3600)), 'hours raided together', '', `${Object.keys(nights).length} raid nights, first trash to last pull`) + chart() +
     `<div class="card shout"><h3>shout-outs</h3><table><thead><tr><th>for</th><th>who</th><th>record</th></tr></thead><tbody>${rows.map(([l, ph, s, tip]) =>
-      `<tr${tip ? ` title="${esc(tip)}"` : ''}><td>${ph ? `<span class="wide">${l}</span><span class="ph">${ph}</span>` : l}</td><td>${esc(s.who)}</td><td>${s.n}</td></tr>`).join('')}</tbody></table></div>` +
+      `<tr${tip ? ` title="${esc(tip)}"` : ''}><td>${ph ? `<span class="wide">${l}</span><span class="ph">${ph}</span>` : l}</td><td>${s.who.map(w => `<span style="color:${CLASS_COLOR[SPECS[spec[w]]] || 'var(--ink)'}">${esc(w)}</span>`).join(', ')}</td><td>${s.n}</td></tr>`).join('')}</tbody></table></div>` +
     (hb ? tile((hb.hp * 100).toFixed(1) + '%', 'closest heartbreaker', hb.sub, hb.tip, 1) : '') +
     (late ? tile(tlTime.format(new Date(late.t * 1000)).toLowerCase(), 'one more pull', `${mins} min ${late.m >= 0 ? 'past' : 'before'} raid end`, pullTip(late), 1) : '') +
     (quick ? tile(span(quick.dur), 'quickest wipe', `all ${quick.raid} of us`, pullTip(quick), 1) : '') +

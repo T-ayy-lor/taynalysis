@@ -1625,19 +1625,20 @@ def activity_entry(data, f):
 class SeasonParser:
     """The raids page's season stats (Taylor 2026-12-27): one small record per log, from every raid boss pull in it (any boss,
     Normal / Heroic / Mythic). Interrupts, battle resses, dispels, gateways, deaths and the biggest hit count during pulls;
-    healthstones (6262 and Pact of Gluttony's Demonic Healthstone 452930), potions and augment runes count from half an hour
+    healthstones (6262 and Pact of Gluttony's Demonic Healthstone 452930), potions and Void-Touched Augment Runes count from half an hour
     before the first pull to the end of the last one, so the ones used between pulls are in too.
     only = [UTC start, ...]: keep just these pulls (used once, to read past nights with exactly the pulls the site already has)."""
     RAID, STONES = {14, 15, 16}, {'6262', '452930'}
     HEALTH = re.compile(r'(Heal|Health)[^"]*Potion|Potion of [^"]*Heal', re.I)
-    POTION, RUNE = re.compile(r'Potion|Draught', re.I), re.compile(r'Augment(ation| Rune)', re.I)
+    POTION = re.compile(r'Potion|Draught', re.I)
+    RUNE = '1264426'       # Void-Touched Augment Rune only (Taylor); the reusable Ethereal one (1234969) gets clicked all night
     BEFORE = 1800
 
     def __init__(self, only=None):
         self.leftover, self.tz, self.only = '', None, only
         self.pulls, self.cur, self.names, self.owner, self.finished = [], None, {}, {}, 0
-        self.used, self.big = [], None           # used: [UTC, kind, player]; big: the biggest hit
-        self.count = {}                          # player -> {stat: n}
+        self.used, self.hits = [], {}            # used: [UTC, kind, player]; hits: each player's biggest hit
+        self.count, self.spec = {}, {}           # player -> {stat: n}; player -> spec id (their class)
 
     def feed(self, text):
         text = self.leftover + text
@@ -1689,7 +1690,9 @@ class SeasonParser:
         self.pulls.append([c['t'], dur, c['enc'], c['name'], c['diff'], kill, len(who), len(set(dead) & who), last]); self.finished += 1
 
     def info(self, l, rest):
-        if self.cur: self.cur['who'].add(rest.split(',', 2)[1])
+        if not self.cur: return
+        r = rest.split(',', 27); self.cur['who'].add(r[1])
+        if r[25].isdigit(): self.spec[r[1]] = int(r[25])
 
     def died(self, l, rest):
         if not self.cur or ',Player-' not in rest: return
@@ -1712,7 +1715,7 @@ class SeasonParser:
             return
         if not rest.startswith('SPELL_CAST_SUCCESS,Player-'): return
         r = rest.split(',', 11); sid, sn = r[9], r[10]
-        kind = 'stone' if sid in self.STONES else 'rune' if self.RUNE.search(sn) else 'potion' if self.POTION.search(sn) else None
+        kind = 'stone' if sid in self.STONES else 'rune' if sid == self.RUNE else 'potion' if self.POTION.search(sn) else None
         if not kind: return
         g = self.player(r[1], r[2]); t = self.utc(l)
         self.used.append((t, kind, g))
@@ -1732,9 +1735,9 @@ class SeasonParser:
         if r[5].startswith('Player-') or len(r) < k + 20: return
         if ',"' in rest and rest.count('"') > (4 if k == 9 else 6): r = Parser.split(rest)
         n = int(r[k + 19])
-        if self.big is None or n > self.big[0]:
+        if r[1] not in self.hits or n > self.hits[r[1]][0]:
             self.player(r[1], r[2])
-            self.big = [n, r[1], 'Melee' if k == 9 else r[10].strip('"'), r[6].strip('"'), self.utc(l)]
+            self.hits[r[1]] = [n, r[1], 'Melee' if k == 9 else r[10].strip('"'), r[6].strip('"'), self.utc(l)]
 
     EVENTS = {'ENCOUNTER_START': start, 'ENCOUNTER_END': stop, 'COMBATANT_INFO': info, 'UNIT_DIED': died, 'SPELL_CAST_SUCCESS': cast,
               'SPELL_INTERRUPT': by('kicks'), 'SPELL_RESURRECT': by('res'), 'SPELL_DISPEL': by('dispels'), 'SPELL_STOLEN': by('dispels'),
@@ -1759,10 +1762,18 @@ class SeasonParser:
             if enc == ENC and d is not None and d < 2: continue          # Sszorak's page leaves these out too
             seq[enc, diff] = seq.get((enc, diff), 0) + 1
             pulls.append([round(t), None if d is None else round(d, 1), enc, name, diff, kill, n, dead, nm(last) if last else None, seq[enc, diff]])
-        big = self.big and [self.big[0], nm(self.big[1]), self.big[2], self.big[3], round(self.big[4])]
+        # the ten hardest hitters' best hits (the page leaves out players who quit the raid)
+        hits = [[h[0], nm(h[1]), h[2], h[3], round(h[4])] for h in sorted(self.hits.values(), key=lambda h: -h[0])[:10]]
         first = datetime.fromtimestamp(self.pulls[0][0] + (self.tz or 0) * 3600, timezone.utc)
         return {'log': log_name, 'date': f'{first.month}/{first.day}/{first.year}', 'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-                'tz': self.tz, 'pulls': pulls, 'who': who, 'potions': potions, 'big': big}
+                'tz': self.tz, 'pulls': pulls, 'who': who, 'potions': potions, 'hits': hits,
+                'specs': {nm(g): s for g, s in self.spec.items() if nm(g)}}
+
+
+def raid_began(season, activity):
+    """When the raid got going (UTC): its first trash fight in the hour before the first boss pull, else that pull."""
+    t = season['pulls'][0][0]
+    return round(min([x[0] for x in activity['trash'] if t - 3600 <= x[0] <= t] + [t]))
 
 
 # ---- GitHub ----
@@ -2336,6 +2347,7 @@ def main():
             if not whats: whats.append(f"{adata['pulls'][-1][3].strip(chr(34))} pull {len(adata['pulls'])}" if adata['pulls'] else 'trash')
         try:       # the raids page's season stats: never allowed to hold up the raid's own data
             sdata = season.build(log_name)
+            if sdata: sdata['began'] = raid_began(sdata, adata)
             if sdata: f = f'{SEASON_DIR}/{stem}.json'; parts.append((f, sdata, SEASON_INDEX, {'file': f, **sdata}))
         except Exception as e: print(f'[{stamp()}] Season stats skipped: {e}')
         if not parts: return True

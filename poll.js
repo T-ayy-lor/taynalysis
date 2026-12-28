@@ -1,4 +1,4 @@
-// The end of season availability poll (poll.html): ranked days, saved on the server without a sign-in (PUT /api/poll/vote).
+// The 3rd raid night availability poll (poll.html): ranked days, saved on the server without a sign-in (PUT /api/poll/vote).
 'use strict';
 const COL = {deathknight: '#C41E3A', demonhunter: '#A330C9', druid: '#FF7C0A', evoker: '#33937F', hunter: '#AAD372', mage: '#3FC7EB',
   monk: '#00FF98', paladin: '#F48CBA', priest: '#FFFFFF', rogue: '#FFF468', shaman: '#0070DD', warlock: '#8788EE', warrior: '#C69B6D'};
@@ -22,9 +22,15 @@ const clock = min => { min = ((min % 1440) + 1440) % 1440; const h = Math.floor(
 const RAIDTIME = `${clock(20 * 60 + 30 + DELTA)}–${clock(23 * 60 + 30 + DELTA)}`;
 
 const LAST = '2027-02-15';
-let votes = {};            // {raider: {d30: 'yes' | 'no' | null, r: {tue: 1-5 = place, 0 = can't, null = not ranked, ...}}}
+let votes = {};            // {raider: {r: {tue: 1-5 = place, 0 = can't, null = not ranked, ...}}}
 let me = (() => { try { return localStorage.getItem('tay-poll-me') || ''; } catch (e) { return ''; } })();
 if (!RINFO[me]) me = '';
+// a random ID for this browser, sent with every save and kept only in the server's private log: shows when one browser voted under
+// another raider's name (Taylor 2026-12-28). Not in votes.json; no name, no address.
+const TAG = (() => {
+  const make = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+  try { let t = localStorage.getItem('tay-poll-tag'); if (!/^[0-9a-f]{16}$/.test(t || '')) localStorage.setItem('tay-poll-tag', t = make()); return t; } catch (e) { return make(); }
+})();
 let sortDay = '';          // everyone's ranks: sorted by this day ('' = roster order)
 
 // ---------- dates (only for "N scheduled raid nights remain") ----------
@@ -32,14 +38,15 @@ const D = iso => new Date(iso + 'T12:00:00Z');
 const isoOf = d => d.toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
 const dow = iso => D(iso).getUTCDay();
-const noD30 = () => ROSTER.filter(r => votes[r[0]] && votes[r[0]].d30 === 'no').length;
-const cancelled = iso => ['2026-12-23', '2026-12-24', '2026-12-31'].includes(iso) || (iso === '2026-12-30' && noD30() >= 4);
+const cancelled = iso => ['2026-12-23', '2026-12-24', '2026-12-31'].includes(iso);
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());   // Eastern, YYYY-MM-DD
 function remaining(){ let n = 0; for (let iso = today(); iso <= LAST; iso = addDays(iso, 1)) if ([3, 4].includes(dow(iso)) && !cancelled(iso)) n++; return n; }
 
 // ---------- ballots ----------
-const blank = () => ({d30: null, r: Object.fromEntries(PDAYS.map(k => [k, null]))});
-const voted = n => { const v = votes[n]; return !!v && (!!v.d30 || PDAYS.some(k => v.r[k] != null)); };
+const blank = () => ({r: Object.fromEntries(PDAYS.map(k => [k, null]))});
+const voted = n => { const v = votes[n]; return !!v && PDAYS.some(k => v.r[k] != null); };
+const done = n => { const v = votes[n]; return !!v && PDAYS.every(k => v.r[k] != null); };   // all five days answered
+const allDone = () => ROSTER.every(r => done(r[0]));
 const order = v => PDAYS.filter(k => v.r[k] >= 1).sort((a, b) => v.r[a] - v.r[b]);   // their ranked days, first choice first
 const canMake = k => ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] >= 1).length;
 const cant = k => ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] === 0).length;
@@ -47,6 +54,8 @@ const firsts = k => ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] === 1).le
 const points = k => ROSTER.reduce((s, r) => s + (votes[r[0]] && votes[r[0]].r[k] >= 1 ? 6 - votes[r[0]].r[k] : 0), 0);
 function avgRank(k){ const a = ROSTER.map(r => votes[r[0]] && votes[r[0]].r[k]).filter(x => x >= 1); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; }
 
+// until every raider has answered all five days there's no winner and no rounds, only who's leading (Taylor 2026-12-27; a half-done
+// last ballot used to name a winner on its first tap)
 // instant runoff: each round every ballot counts for its top day still in the running; a day with more than half of the
 // counted ballots wins, else the day with the fewest is dropped (ties: fewer ranking points, then fewer who can make it)
 function runoff(){
@@ -76,7 +85,7 @@ async function send(){
   saving = true; pending = false;
   const name = unsent, rec = votes[name] || blank(), sent = JSON.stringify(rec);
   try {
-    const r = await fetch('/api/poll/vote', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, d30: rec.d30, r: rec.r})});
+    const r = await fetch('/api/poll/vote', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, d30: null, r: rec.r, tag: TAG})});
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || 'HTTP ' + r.status);
     toast('');
@@ -92,7 +101,7 @@ async function send(){
 // the server's answers, keeping the ones not sent yet
 function merge(server){
   const mine = unsent && votes[unsent], before = JSON.stringify(votes);
-  votes = Object.fromEntries(Object.entries(server || {}).filter(([n, v]) => RINFO[n] && v && v.r).map(([n, v]) => [n, {d30: v.d30 || null, r: Object.fromEntries(PDAYS.map(k => [k, v.r[k] ?? null]))}]));
+  votes = Object.fromEntries(Object.entries(server || {}).filter(([n, v]) => RINFO[n] && v && v.r).map(([n, v]) => [n, {r: Object.fromEntries(PDAYS.map(k => [k, v.r[k] ?? null]))}]));
   Object.keys(votes).forEach(n => { if (!voted(n)) delete votes[n]; });
   if (unsent){ if (mine) votes[unsent] = mine; else delete votes[unsent]; }
   if (JSON.stringify(votes) !== before) render();
@@ -132,33 +141,28 @@ function badge(r){
 }
 function surveyHTML(){
   const n = remaining(), rec = me ? (votes[me] || blank()) : blank(), lock = !me;
-  const y = ROSTER.filter(r => votes[r[0]] && votes[r[0]].d30 === 'yes').length, no = noD30(), na = T - y - no;
   const unset = me ? PDAYS.filter(k => rec.r[k] == null) : [];
   const hint = lock ? 'Pick your name in "who are you?" first.'
-    : unset.length === 5 ? 'Tap 1 on your favourite day, then rank the rest (or ✕ them).'
+    : unset.length === 5 ? ''
     : unset.length ? `Still to rank: ${unset.map(k => DAYNAME[k]).join(', ')}` : '';
-  const ytv = ROSTER.filter(r => !voted(r[0]));
-  return `<div class="title"><h1><a href="./"><span class="acc">T</span>A<span class="acc">Y</span>NALYSIS</a></h1><h2>End of season<br>availability poll</h2>
+  const ytv = ROSTER.filter(r => !done(r[0]));
+  return `<div class="title"><h1><a href="./"><span class="acc">T</span>A<span class="acc">Y</span>NALYSIS</a></h1><h2>3rd raid night<br>availability poll</h2>
       <p class="count"><b>${n}</b> scheduled raid night${n === 1 ? '' : 's'} remain</p></div>
     <div class="sec who"><div class="row"><p class="step">who are you?</p><button type="button" class="pick" id="pick" aria-haspopup="listbox" aria-expanded="false" style="${me ? `color:${COL[RINFO[me][1]]}` : ''}">${me ? esc(me) : 'select your name'}</button></div>
       <div class="list" id="list" role="listbox"></div></div>
-    <div class="sec">
-      <div class="row"><div class="q">Are you available to raid on Wednesday, December 30th, <span style="white-space:nowrap">${RAIDTIME}</span>?</div><div class="seg" data-q="d30"><button type="button" data-a="yes" class="${rec.d30 === 'yes' ? 'on' : ''}">yes</button><button type="button" data-a="no" class="${rec.d30 === 'no' ? 'on' : ''}">no</button></div></div>
-      <div class="res"><div class="rb">${y ? `<i class="y" style="width:${y / T * 100}%"></i>` : ''}${no ? `<i class="n" style="width:${no / T * 100}%"></i>` : ''}</div>
-        <div class="rl"><span><b class="yc">${y}</b> yes</span><span><b class="nc">${no}</b> no</span><span class="na">${na} of ${T} not answered</span></div></div>
-    </div>
     <div class="sec rk${lock ? ' locked' : ''}"><p class="step">rank the days for a third night</p>
       <div class="rtime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ec8ab8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5.5l3.5 2"/></svg><span>Same as a standard raid: <b>${RAIDTIME}</b> <small>${esc(TZ)}</small></span></div>
-      <p class="rhow"><b>1</b> = your first choice, <b>2</b> = second… <b style="color:var(--crit)">✕</b> = can't make it. Picking a number that's taken moves the other days down.</p>
+      <p class="rhow"><b>1</b> = your first choice, <b>2</b> = second… <b style="color:var(--crit)">✕</b> = can't make it.</p>
       ${PDAYS.map(k => { const v = rec.r[k], others = PDAYS.filter(d => d !== k && rec.r[d] >= 1).length;
         return `<div class="rrow"><span class="dname">${DAYNAME[k]}</span><span class="rseg" data-k="${k}">${[1, 2, 3, 4, 5].map(i =>
           `<button type="button" data-v="${i}" class="${v === i ? 'on' : ''}"${lock || i > others + 1 ? ' disabled' : ''} aria-label="${DAYNAME[k]}: ${ORD[i]} choice">${i}</button>`).join('')}<button type="button" data-v="x" class="x${v === 0 ? ' on' : ''}"${lock ? ' disabled' : ''} aria-label="${DAYNAME[k]}: can't make it">✕</button></span></div>`; }).join('')}
-      <div class="hint">${hint}</div>
+      ${hint ? `<div class="hint">${hint}</div>` : ''}
     </div>
     <div class="sec"><div class="ytv"><p class="step">yet to vote <span class="ytc">· ${ytv.length}</span></p>${ytv.length ? ytv.map(([n, c]) => `<span style="color:${COL[c]}">${esc(n)}</span>`).join('') : '<span class="all">Everyone has voted</span>'}</div></div>`;
 }
 
 function resultHTML(R){
+  const open = !allDone(), lead = open ? R.winner : null; if (open) R = {winner: null, rounds: [], counted: R.counted};
   const fin = [];                                                        // finishing order: winner, then last dropped first
   if (R.winner) fin.push(R.winner);
   const last = R.rounds[R.rounds.length - 1];
@@ -169,14 +173,14 @@ function resultHTML(R){
   const wr = R.rounds.length, wt = last && R.winner ? last.tally[R.winner] : 0;
   let h = `<h3>third night · ranked choice</h3>`;
   h += R.winner ? `<div class="win"><b>${DAYNAME[R.winner]}</b><span>wins${wr > 1 ? ` in round ${wr}` : ''} with ${wt} of ${last.total} votes</span></div>`
-    : '';
+    : lead ? `<div class="win"><b>${DAYNAME[lead]}</b><span>is leading</span></div>` : '';
   h += `<div class="dt"><div class="dr hr"><div class="h a-day">Day</div><div class="h a-can">Can make it</div><div class="h a-dist">Rankings</div><div class="h r a-first">1st choice</div><div class="h r a-avg">Avg rank</div><div class="h r a-res">Ranked choice</div></div>`;
   fin.forEach(k => {
     const cm = canMake(k), hi = cm >= 20, a = avgRank(k);
     const segs = [1, 2, 3, 4, 5].map(i => { const c = ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] === i).length;
       return c ? `<i style="width:${c / T * 100}%;background:${RSH[i]}" title="${DAYNAME[k]}: ${c} ranked it ${ORD[i]}"></i>` : ''; }).join('')
       + (cant(k) ? `<i style="width:${cant(k) / T * 100}%;background:var(--crit)" title="${DAYNAME[k]}: ${cant(k)} can't make it"></i>` : '');
-    const res = k === R.winner ? `<span class="res2 w">Winner</span>` : outIn[k] ? `<span class="res2">Out in round ${outIn[k]}</span>` : cm ? `<span class="res2">Runner-up</span>` : `<span class="res2">${cant(k) ? 'Nobody can' : '–'}</span>`;
+    const res = k === R.winner ? `<span class="res2 w">Winner</span>` : outIn[k] ? `<span class="res2">Out in round ${outIn[k]}</span>` : k === lead ? `<span class="res2 w">Leading</span>` : open ? `<span class="res2">–</span>` : cm ? `<span class="res2">Runner-up</span>` : `<span class="res2">${cant(k) ? 'Nobody can' : '–'}</span>`;
     h += `<div class="dr"><div class="c dn2 a-day${sortDay === k ? ' sel' : ''}" data-sort="${k}" title="Sort everyone's ranks by ${DAYNAME[k]}">${DAYNAME[k]}</div>
       <div class="c a-can"><div class="cm" title="${cm} of ${T} raiders can make ${DAYNAME[k]}"><div class="tr${hi ? ' hi' : ''}"><i style="width:${cm / T * 100}%"></i></div><b class="${hi ? 'hi' : ''}">${cm}</b></div></div>
       <div class="c a-dist"><div class="dist">${segs}</div></div>
@@ -186,7 +190,7 @@ function resultHTML(R){
   return h;
 }
 function roundsHTML(R){
-  $('rounds').hidden = !R.rounds.length; if (!R.rounds.length) return '';
+  $('rounds').hidden = !allDone(); if (!allDone()) return '';
   const seen = PDAYS.filter(k => k in R.rounds[0].tally);
   let h = `<h3>rounds</h3><table class="rt"><thead><tr><th>Day</th>${R.rounds.map((_, i) => `<th>Round ${i + 1}</th>`).join('')}</tr></thead><tbody>`;
   seen.forEach(k => {
@@ -221,6 +225,8 @@ function render(){
   const R = runoff();
   $('result').innerHTML = resultHTML(R);
   $('rounds').innerHTML = roundsHTML(R);
+  const home = document.querySelector(allDone() ? '.ecol' : '.rcol');      // until there's a winner it sits where the rounds go
+  if ($('everyone').parentNode !== home) home.appendChild($('everyone'));
   $('everyone').innerHTML = everyoneHTML();
 }
 function openList(){ $('list').classList.add('open'); $('pick').setAttribute('aria-expanded', 'true'); $('list').innerHTML = ROSTER.map(badge).join(''); }
@@ -232,15 +238,10 @@ document.addEventListener('click', e => {
   if (b && b.classList.contains('badge')){ if (unsent && unsent !== b.dataset.n){ clearTimeout(saveTimer); toast('Saving…'); return send(); }   // the last raider's answers go first
     me = b.dataset.n; try { localStorage.setItem('tay-poll-me', me); } catch (e) {} closeList(); render(); return; }
   if (!e.target.closest('.who')) closeList();
-  if (b && b.closest('.seg[data-q]')){
-    if (!me){ const p = $('pick'); p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); return; }
-    const rec = votes[me] || (votes[me] = blank()); rec.d30 = rec.d30 === b.dataset.a ? null : b.dataset.a;
-    if (!voted(me)) delete votes[me];
-    commit(); return;
-  }
   if (b && b.closest('.rseg') && !b.disabled){ const v = b.dataset.v; setRank(b.closest('.rseg').dataset.k, v === 'x' ? 'x' : +v); return; }
   const s = e.target.closest('[data-sort]');
   if (s){ sortDay = sortDay === s.dataset.sort ? '' : s.dataset.sort; render(); if (s.closest('#result')) $('everyone').scrollIntoView({behavior: 'smooth', block: 'start'}); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeList(); });
 render(); refresh(); setInterval(refresh, 5000);
+new ResizeObserver(() => $('survey').style.setProperty('--sh', $('survey').offsetHeight + 'px')).observe($('survey'));   // for its sticky spot

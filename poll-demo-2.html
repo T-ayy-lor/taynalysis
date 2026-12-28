@@ -1,4 +1,348 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Taynalysis</title>
-<meta http-equiv="refresh" content="0; url=./"><script>location.replace('./');</script></head>
-<body style="background:#121113;color:#a19ba0;font:16px system-ui"><p><a href="./" style="color:#ec8ab8">Go to the home page</a></p></body></html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>3rd raid night poll, ranked days (demo) · Taynalysis</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=Anton&family=Fira+Sans:wght@500;600&display=swap">
+<link rel="stylesheet" href="poll.css">
+<!-- Demo 2 (Taylor 2026-12-21, from a raider's idea): instead of times, each raider ranks the five days (1 = first choice,
+     ✕ = can't make it, like "Friday: 1, Saturday: 2, Tuesday: 3, Monday: 4, Sunday: 0"); the third night is picked by
+     ranked choice (instant runoff). Made-up answers, saves nothing, reachable only by its direct link. -->
+<style>
+.rcol{gap:16px}
+.rcol .sec{padding:16px 18px 18px}
+.sec h3{font:700 1.15rem var(--f-display);color:var(--muted);margin:0 0 12px;letter-spacing:.01em}
+.sub{font:600 .82rem var(--f-display);color:var(--muted);margin:10px 0 0;line-height:1.35}
+
+/* rank the days */
+.rk.locked .rrow{opacity:.5}
+.rhow{font:600 .86rem var(--f-display);color:var(--muted);margin:2px 0 12px;line-height:1.3}
+.rhow b{color:var(--ink)}
+/* standard raid time on the ranking card (Taylor 2026-12-21: "note on poll standard raid time 8:30-11:30") */
+.rtime{display:flex;align-items:center;gap:8px;margin:8px 0 10px;padding:7px 10px;border:1px solid rgba(236,138,184,.45);border-radius:6px;background:rgba(236,138,184,.08);font:600 .9rem var(--f-display);color:var(--ink);line-height:1.25}
+.rtime svg{flex:none}.rtime b{color:var(--accent);white-space:nowrap}.rtime small{font:600 .78rem var(--f-display);color:var(--muted);white-space:nowrap}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rrow+.rrow{margin-top:7px}
+.rrow .dname{font:600 1.05rem var(--f-display);white-space:nowrap}
+.rseg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none;background:var(--bg)}
+.rseg button{border:0;background:transparent;font:700 .95rem var(--f-display);width:33px;height:30px;padding:0;cursor:pointer;color:var(--ink)}
+.rseg button+button{border-left:1px solid var(--line)}
+.rseg button:hover:not(:disabled):not(.on){background:rgba(236,138,184,.14)}
+.rseg button:disabled{color:#3d3a3d;cursor:default}
+.rseg button.on{background:var(--accent);color:#121113}
+.rseg button.x{color:var(--crit)}
+.rseg button.x.on{background:var(--crit);color:#121113}
+.rk .hint{text-align:left;margin-top:10px}
+
+/* third night result */
+.win{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+.win b{font:700 34px var(--f-display);color:var(--accent);letter-spacing:.03em;text-transform:uppercase;line-height:1}
+.win span{font:600 .95rem var(--f-display);color:var(--muted)}
+#result{container-type:inline-size}
+/* one grid per day (same columns, so they line up); a narrow card moves the rankings bar under the day */
+.dt .dr{display:grid;grid-template-columns:92px minmax(0,1fr) minmax(0,1.3fr) 66px 62px 112px;grid-template-areas:"day can dist first avg res";align-items:center;column-gap:14px;row-gap:6px;padding:9px 0;border-bottom:1px solid var(--line)}
+.dt .dr.hr{padding:0 0 6px}
+.dt .h{font:600 .78rem var(--f-display);color:var(--muted);white-space:nowrap}
+.dt .r{text-align:right}
+.dt .c,.dt .h{min-width:0}
+.a-day{grid-area:day}.a-can{grid-area:can}.a-dist{grid-area:dist}.a-first{grid-area:first}.a-avg{grid-area:avg}.a-res{grid-area:res}
+.dt .dn2{font:700 1.1rem var(--f-display);cursor:pointer}
+.dt .dn2:hover{color:var(--accent)}
+.dt .dn2.sel{color:var(--accent)}
+.dt .num2{font:700 1rem var(--f-display)}
+.dt .res2{font:600 .9rem var(--f-display);color:var(--muted);white-space:nowrap}
+.dt .res2.w{color:var(--accent);font-weight:700}
+.cm{display:flex;align-items:center;gap:8px}
+.cm .tr{position:relative;flex:1;height:12px;border-radius:6px;background:#232125}
+.cm .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:#2f9e58}
+.cm .tr.hi{box-shadow:0 0 0 2.5px #fff,0 0 10px 2px rgba(255,255,255,.45)}
+.cm b{font:700 .95rem var(--f-display);width:22px;text-align:right}
+.cm b.hi{color:#fff}
+.dist{display:flex;height:12px;border-radius:6px;background:#232125;overflow:hidden;gap:1px}
+.dist i{display:block;height:100%}
+.rkey{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:12px;font:600 .82rem var(--f-display);color:var(--muted)}
+.rkey .o{display:flex;align-items:center;gap:6px}
+.rkey .sw{width:18px;height:11px;border-radius:3px}
+.rkey .sh{width:22px;height:12px;border-width:2.5px}
+
+/* rounds */
+.rt{width:100%;border-collapse:collapse;font:600 .95rem var(--f-display)}
+.rt th{font:600 .78rem var(--f-display);color:var(--muted);text-align:right;padding:0 0 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.rt th:first-child,.rt td:first-child{text-align:left}
+.rt td{text-align:right;padding:7px 0;border-bottom:1px solid var(--line)}
+.rt td:first-child{font-weight:700}
+.rt .gone{color:#4a464a}
+.rt .cut{color:var(--crit)}
+.rt .cut small{font:600 .72rem var(--f-display);margin-left:4px}
+.rt .won{color:var(--accent);font-weight:700}
+.rt tr.ex td{color:var(--muted);font-weight:600;border-bottom:0}
+
+/* everyone's ranks */
+.mx{display:grid;grid-template-columns:minmax(0,150px) repeat(5,minmax(0,1fr));align-items:center;row-gap:2px}
+/* the line under the headings is ONE line across the table: a piece under each heading can land on different pixels */
+.mx{position:relative}
+.mx::before{content:"";position:absolute;grid-row:1/2;grid-column:1/-1;left:0;right:0;bottom:0;height:1px;background:var(--line)}
+.mx .mh{align-self:end;font:700 .95rem var(--f-display);text-align:center;padding:0 0 7px;cursor:pointer;white-space:nowrap;user-select:none}
+.mx .mh:hover{color:var(--accent)}
+.mx .mh.sel{color:var(--accent)}
+.mx .mh.first{text-align:left;cursor:default;color:var(--muted);font-weight:600;font-size:.8rem}
+.mx .mh.first:hover{color:var(--muted)}
+.mx .nm2{font:600 14px var(--f-display);white-space:nowrap;display:flex;align-items:center;gap:6px;overflow:hidden;height:24px;padding-left:4px}
+.mx .cl2{display:flex;justify-content:center;align-items:center;height:24px}
+.mx .rowbg{grid-column:1/-1;height:24px;border-radius:4px}
+.mx .nm2,.mx .cl2{position:relative;z-index:1}
+.mx .rowbg.alt{background:rgba(255,255,255,.025)}
+.mx .rowbg.me{background:rgba(244,140,186,.14);box-shadow:inset 0 0 0 1px rgba(244,140,186,.35)}
+.mx .nm2.me{font-weight:700}
+.mx .nm2.nv{opacity:.45}
+.pill{min-width:30px;height:19px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font:700 13px var(--f-display);padding:0 7px}
+.pill.x{color:var(--crit);border:1.5px solid rgba(255,107,94,.55);height:19px}
+.pill.na{color:#4a464a}
+.wri{display:inline-block}
+
+@media (max-width:1100px){.top .col,.ecol{max-width:640px;margin:0 auto}}
+.ecol{margin-top:16px}
+/* the right column's last card fills down to the survey's end; yet to vote only fits its names (Taylor 2026-12-28) */
+@media (min-width:1101px){.rcol .sec:last-child{flex:1}}
+/* the survey follows the page while you scroll; taller than the window, it scrolls to its own end first (--sh = its height) */
+body{overflow-x:clip}
+@media (min-width:1101px){#survey{position:sticky;top:min(24px,calc(100vh - var(--sh,0px) - 24px));align-self:start;z-index:5}}
+@media (max-width:700px){
+  .page{padding:12px 10px 32px}
+  .rcol .sec,.col .sec{padding:12px}
+  .title h1{font-size:38px}
+  .mx{grid-template-columns:minmax(0,112px) repeat(5,minmax(0,1fr))}
+  .mx .nm2{font-size:13px;gap:4px;padding-left:2px}
+  .mx .mh{font-size:.85rem}
+  .pill{min-width:24px;padding:0 5px;font-size:12px}
+  .win b{font-size:28px}
+}
+@media (max-width:380px){.rseg button{width:30px}}
+/* results table in a narrow card: the rankings bar goes on its own line under each day */
+@container (max-width:720px){
+  .dt .dr{grid-template-columns:84px minmax(0,1fr) 54px 54px 104px;grid-template-areas:"day can first avg res" ". dist dist dist dist"}
+  .dt .h.a-dist{display:none}
+}
+@container (max-width:470px){
+  .dt .dr{grid-template-columns:76px minmax(0,1fr) 92px;grid-template-areas:"day can res" ". dist dist"}
+  .dt .a-first,.dt .a-avg{display:none}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <p class="demo-note"><b>Demo</b> with made up data · ranked days</p>
+  <div class="top">
+    <div class="col" id="survey"></div>
+    <div class="col rcol">
+      <section class="sec" id="result"></section>
+      <section class="sec" id="rounds"></section>
+    </div>
+  </div>
+  <div class="col ecol"><section class="sec" id="everyone"></section></div>
+</div>
+<script>
+'use strict';
+const COL = {deathknight: '#C41E3A', demonhunter: '#A330C9', druid: '#FF7C0A', evoker: '#33937F', hunter: '#AAD372', mage: '#3FC7EB',
+  monk: '#00FF98', paladin: '#F48CBA', priest: '#FFFFFF', rogue: '#FFF468', shaman: '#0070DD', warlock: '#8788EE', warrior: '#C69B6D'};
+// the 23 raiders (same as poll.js ROSTER): name, class, role, emoji
+const ROSTER = [['Integralgrip', 'deathknight', 'tank', '💪'], ['Phurry', 'warrior', 'tank', '🦊'], ['Roychi', 'monk', 'heal', '🐼'],
+  ['Skwup', 'paladin', 'heal', '😇'], ['Snakespeare', 'priest', 'heal', '🐍'], ['Zynzii', 'shaman', 'heal', '🌊'],
+  ['Cydk', 'deathknight', 'dps', '☠️'], ['Jeckw', 'rogue', 'dps', '🗡️'], ['Sueldh', 'demonhunter', 'dps', '🦇'], ['Tayluor', 'paladin', 'dps', '☀️'],
+  ['Waynegry', 'warrior', 'dps', '😤'], ['Whispersix', 'warrior', 'dps', '🍆'], ['Agilitÿ', 'hunter', 'dps', '👾'], ['Aktapewpew', 'hunter', 'dps', '🏹'],
+  ['Bowbot', 'hunter', 'dps', '🤖'], ['Calexanich', 'priest', 'dps', '👻'], ['Daragnos', 'warlock', 'dps', '🐉'], ['Kiirelan', 'druid', 'dps', '🦉'],
+  ['Monostereo', 'warlock', 'dps', '🎧'], ['Neineimuu', 'mage', 'dps', '❄️'], ['Progenesis', 'demonhunter', 'dps', '🧬'], ['Spellrift', 'mage', 'dps', '🌀'],
+  ['Yuña', 'priest', 'dps', '💜']];
+const RINFO = Object.fromEntries(ROSTER.map(r => [r[0], r])), T = ROSTER.length;
+const PDAYS = ['tue', 'fri', 'sat', 'sun', 'mon'], DAYNAME = {tue: 'Tuesday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday', mon: 'Monday'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
+// the standard raid time, 8:30 PM - 11:30 PM Eastern (EST all season), shown in the viewer's own time zone like poll.js
+const REF = new Date('2027-01-15T17:00:00Z'), DELTA = -REF.getTimezoneOffset() + 300;
+const TZ = (() => { try { return new Intl.DateTimeFormat('en-US', {timeZoneName: 'short'}).formatToParts(REF).find(x => x.type === 'timeZoneName').value; } catch (e) { return 'local time'; } })();
+const clock = min => { min = ((min % 1440) + 1440) % 1440; const h = Math.floor(min / 60), m = min % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'AM' : 'PM'}`; };
+const RAIDTIME = `${clock(20 * 60 + 30 + DELTA)}–${clock(23 * 60 + 30 + DELTA)}`;
+
+// ---------- made-up answers: [Tue, Fri, Sat, Sun, Mon], 1 = first choice, 0 = can't make it; then Dec 30th ----------
+const DEMO_TODAY = '2026-12-28', LAST = '2027-02-15';
+const RAW = {
+  Integralgrip: [0, 2, 1, 3, 0], Phurry: [2, 1, 0, 0, 3], Roychi: [3, 2, 1, 4, 0], Skwup: [3, 1, 2, 0, 4], Snakespeare: [1, 2, 3, 4, 0],
+  Zynzii: [1, 2, 3, 5, 4], Jeckw: [0, 2, 1, 0, 0], Sueldh: [1, 3, 2, 4, 0], Tayluor: [3, 1, 2, 4, 0], Waynegry: [4, 2, 1, 0, 3],
+  Whispersix: [0, 3, 2, 1, 4], 'Agilitÿ': [4, 2, 3, 5, 1], Aktapewpew: [1, 2, 3, 0, 4], Bowbot: [0, 3, 1, 2, 0], Calexanich: [3, 2, 0, 1, 4],
+  Daragnos: [3, 1, 0, 0, 2], Kiirelan: [2, 3, 1, 4, 0], Monostereo: [2, 1, 3, 0, 4], Neineimuu: [4, 2, 1, 3, 5], Progenesis: [1, 4, 2, 0, 3],
+  Spellrift: [0, 0, 0, 0, 0], 'Yuña': [0, 1, 2, 3, 0]};
+let votes = Object.fromEntries(Object.entries(RAW).map(([n, a]) => [n, {r: Object.fromEntries(PDAYS.map((k, i) => [k, a[i]]))}]));
+let me = 'Tayluor';
+let sortDay = '';          // everyone's ranks: sorted by this day ('' = roster order)
+
+// ---------- dates (only for "N scheduled raid nights remain") ----------
+const D = iso => new Date(iso + 'T12:00:00Z');
+const isoOf = d => d.toISOString().slice(0, 10);
+const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
+const dow = iso => D(iso).getUTCDay();
+const cancelled = iso => ['2026-12-23', '2026-12-24', '2026-12-31'].includes(iso);
+function remaining(){ let n = 0; for (let iso = DEMO_TODAY; iso <= LAST; iso = addDays(iso, 1)) if ([3, 4].includes(dow(iso)) && !cancelled(iso)) n++; return n; }
+
+// ---------- ballots ----------
+const blank = () => ({r: Object.fromEntries(PDAYS.map(k => [k, null]))});
+const voted = n => { const v = votes[n]; return !!v && PDAYS.some(k => v.r[k] != null); };
+const order = v => PDAYS.filter(k => v.r[k] >= 1).sort((a, b) => v.r[a] - v.r[b]);   // their ranked days, first choice first
+const canMake = k => ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] >= 1).length;
+const cant = k => ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] === 0).length;
+const firsts = k => ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] === 1).length;
+const points = k => ROSTER.reduce((s, r) => s + (votes[r[0]] && votes[r[0]].r[k] >= 1 ? 6 - votes[r[0]].r[k] : 0), 0);
+function avgRank(k){ const a = ROSTER.map(r => votes[r[0]] && votes[r[0]].r[k]).filter(x => x >= 1); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; }
+
+// instant runoff: each round every ballot counts for its top day still in the running; a day with more than half of the
+// counted ballots wins, else the day with the fewest is dropped (ties: fewer ranking points, then fewer who can make it)
+function runoff(){
+  const ballots = ROSTER.map(r => votes[r[0]]).filter(v => v && PDAYS.some(k => v.r[k] != null)).map(order);
+  const alive = new Set(PDAYS.filter(k => canMake(k) > 0)), rounds = [];
+  let winner = null;
+  while (alive.size){
+    const tally = Object.fromEntries([...alive].map(k => [k, 0])); let ex = 0;
+    ballots.forEach(b => { const top = b.find(k => alive.has(k)); top ? tally[top]++ : ex++; });
+    const total = Object.values(tally).reduce((s, x) => s + x, 0), round = {tally, ex, total, out: null};
+    rounds.push(round);
+    const best = [...alive].sort((a, b) => tally[b] - tally[a] || points(b) - points(a))[0];
+    if (alive.size === 1 || tally[best] * 2 > total){ winner = best; break; }
+    const out = [...alive].sort((a, b) => tally[a] - tally[b] || points(a) - points(b) || canMake(a) - canMake(b) || PDAYS.indexOf(b) - PDAYS.indexOf(a))[0];
+    round.out = out; alive.delete(out);
+  }
+  return {winner, rounds, counted: ballots.length};
+}
+
+// ---------- editing (the demo keeps answers in this page only) ----------
+function setRank(k, v){
+  const rec = votes[me] || (votes[me] = blank()), r = rec.r;
+  if (v === 'x') r[k] = r[k] === 0 ? null : 0;
+  else if (r[k] === v) r[k] = null;                                     // tap your rank again: unranked
+  else { const L = order(rec).filter(d => d !== k); L.splice(v - 1, 0, k); r[k] = v; L.forEach((d, i) => r[d] = i + 1); }   // goes in at that place, the rest move down
+  order(rec).forEach((d, i) => r[d] = i + 1);                           // no gaps: 1, 2, 3 ...
+  if (!voted(me)) delete votes[me];
+  render();
+}
+
+// ---------- drawing ----------
+const RSH = ['', '#ec8ab8', '#c5779b', '#9b627d', '#744d5f', '#553c48'];   // 1st ... 5th choice
+const pill = x => x == null ? '<span class="pill na">–</span>' : x === 0 ? '<span class="pill x">✕</span>'
+  : `<span class="pill" style="background:${RSH[x]};color:${x <= 2 ? '#121113' : '#f1dbe5'}">${x}</span>`;
+const roleIcon = role => `<i class="wri ${role}"></i>`;
+
+function badge(r){
+  const [n, cls, role, emo] = r, v = voted(n), on = n === me;
+  const top = v ? order(votes[n])[0] : null;
+  const end = v ? `<span class="cks" style="font:600 13px var(--f-display);color:#6f6a6e">${top ? '1st: ' + DAYNAME[top].slice(0, 3) : 'no days'}</span>` : `<span class="em">${emo}</span>`;
+  return `<button type="button" class="badge${v ? ' voted' : ''}${on ? ' on' : ''}" data-n="${esc(n)}" role="option" aria-selected="${on}"><i class="ri ${role}"></i><img class="ci" src="img/poll/classicon_${cls}.jpg" alt=""><span class="bn" style="color:${COL[cls]}">${esc(n)}</span>${end}</button>`;
+}
+function surveyHTML(){
+  const n = remaining(), rec = me ? (votes[me] || blank()) : blank(), lock = !me;
+  const unset = me ? PDAYS.filter(k => rec.r[k] == null) : [];
+  const hint = lock ? 'Pick your name in "who are you?" first.'
+    : unset.length === 5 ? ''
+    : unset.length ? `Still to rank: ${unset.map(k => DAYNAME[k]).join(', ')}` : '';
+  const ytv = ROSTER.filter(r => !voted(r[0]));
+  return `<div class="title"><h1><a href="./"><span class="acc">T</span>A<span class="acc">Y</span>NALYSIS</a></h1><h2>3rd raid night<br>availability poll</h2>
+      <p class="count"><b>${n}</b> scheduled raid night${n === 1 ? '' : 's'} remain</p></div>
+    <div class="sec who"><div class="row"><p class="step">who are you?</p><button type="button" class="pick" id="pick" aria-haspopup="listbox" aria-expanded="false" style="${me ? `color:${COL[RINFO[me][1]]}` : ''}">${me ? esc(me) : 'select your name'}</button></div>
+      <div class="list" id="list" role="listbox"></div></div>
+    <div class="sec rk${lock ? ' locked' : ''}"><p class="step">rank the days for a third night</p>
+      <div class="rtime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ec8ab8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5.5l3.5 2"/></svg><span>Same as a standard raid: <b>${RAIDTIME}</b> <small>${esc(TZ)}</small></span></div>
+      <p class="rhow"><b>1</b> = your first choice, <b>2</b> = second… <b style="color:var(--crit)">✕</b> = can't make it.</p>
+      ${PDAYS.map(k => { const v = rec.r[k], others = PDAYS.filter(d => d !== k && rec.r[d] >= 1).length;
+        return `<div class="rrow"><span class="dname">${DAYNAME[k]}</span><span class="rseg" data-k="${k}">${[1, 2, 3, 4, 5].map(i =>
+          `<button type="button" data-v="${i}" class="${v === i ? 'on' : ''}"${lock || i > others + 1 ? ' disabled' : ''} aria-label="${DAYNAME[k]}: ${ORD[i]} choice">${i}</button>`).join('')}<button type="button" data-v="x" class="x${v === 0 ? ' on' : ''}"${lock ? ' disabled' : ''} aria-label="${DAYNAME[k]}: can't make it">✕</button></span></div>`; }).join('')}
+      ${hint ? `<div class="hint">${hint}</div>` : ''}
+    </div>
+    <div class="sec"><div class="ytv"><p class="step">yet to vote <span class="ytc">· ${ytv.length}</span></p>${ytv.length ? ytv.map(([n, c]) => `<span style="color:${COL[c]}">${esc(n)}</span>`).join('') : '<span class="all">Everyone has voted</span>'}</div></div>`;
+}
+
+function resultHTML(R){
+  const fin = [];                                                        // finishing order: winner, then last dropped first
+  if (R.winner) fin.push(R.winner);
+  const last = R.rounds[R.rounds.length - 1];
+  if (last) Object.keys(last.tally).filter(k => k !== R.winner).sort((a, b) => last.tally[b] - last.tally[a]).forEach(k => fin.push(k));
+  for (let i = R.rounds.length - 1; i >= 0; i--) if (R.rounds[i].out && !fin.includes(R.rounds[i].out)) fin.push(R.rounds[i].out);
+  PDAYS.forEach(k => { if (!fin.includes(k)) fin.push(k); });
+  const outIn = Object.fromEntries(R.rounds.map((r, i) => [r.out, i + 1]));
+  const wr = R.rounds.length, wt = last && R.winner ? last.tally[R.winner] : 0;
+  let h = `<h3>third night · ranked choice</h3>`;
+  h += R.winner ? `<div class="win"><b>${DAYNAME[R.winner]}</b><span>wins${wr > 1 ? ` in round ${wr}` : ''} with ${wt} of ${last.total} votes</span></div>`
+    : `<div class="win"><span>No rankings yet</span></div>`;
+  h += `<div class="dt"><div class="dr hr"><div class="h a-day">Day</div><div class="h a-can">Can make it</div><div class="h a-dist">Rankings</div><div class="h r a-first">1st choice</div><div class="h r a-avg">Avg rank</div><div class="h r a-res">Ranked choice</div></div>`;
+  fin.forEach(k => {
+    const cm = canMake(k), hi = cm >= 20, a = avgRank(k);
+    const segs = [1, 2, 3, 4, 5].map(i => { const c = ROSTER.filter(r => votes[r[0]] && votes[r[0]].r[k] === i).length;
+      return c ? `<i style="width:${c / T * 100}%;background:${RSH[i]}" title="${DAYNAME[k]}: ${c} ranked it ${ORD[i]}"></i>` : ''; }).join('')
+      + (cant(k) ? `<i style="width:${cant(k) / T * 100}%;background:var(--crit)" title="${DAYNAME[k]}: ${cant(k)} can't make it"></i>` : '');
+    const res = k === R.winner ? `<span class="res2 w">Winner</span>` : outIn[k] ? `<span class="res2">Out in round ${outIn[k]}</span>` : cm ? `<span class="res2">Runner-up</span>` : `<span class="res2">Nobody can</span>`;
+    h += `<div class="dr"><div class="c dn2 a-day${sortDay === k ? ' sel' : ''}" data-sort="${k}" title="Sort everyone's ranks by ${DAYNAME[k]}">${DAYNAME[k]}</div>
+      <div class="c a-can"><div class="cm" title="${cm} of ${T} raiders can make ${DAYNAME[k]}"><div class="tr${hi ? ' hi' : ''}"><i style="width:${cm / T * 100}%"></i></div><b class="${hi ? 'hi' : ''}">${cm}</b></div></div>
+      <div class="c a-dist"><div class="dist">${segs}</div></div>
+      <div class="c r num2 a-first">${firsts(k)}</div><div class="c r num2 a-avg">${a == null ? '–' : a.toFixed(1)}</div><div class="c r a-res">${res}</div></div>`;
+  });
+  h += `</div><div class="rkey"><span class="o"><span class="sh"></span>20+ can make it</span>${[1, 2, 3, 4, 5].map(i => `<span class="o"><span class="sw" style="background:${RSH[i]}"></span>${ORD[i]}</span>`).join('')}<span class="o"><span class="sw" style="background:var(--crit)"></span>Can't make it</span></div>`;
+  return h;
+}
+function roundsHTML(R){
+  if (!R.rounds.length) return `<h3>rounds</h3><p class="sub">No rankings yet.</p>`;
+  const seen = PDAYS.filter(k => k in R.rounds[0].tally);
+  let h = `<h3>rounds</h3><table class="rt"><thead><tr><th>Day</th>${R.rounds.map((_, i) => `<th>Round ${i + 1}</th>`).join('')}</tr></thead><tbody>`;
+  seen.forEach(k => {
+    h += `<tr><td>${DAYNAME[k]}</td>` + R.rounds.map((r, i) => {
+      if (!(k in r.tally)) return `<td class="gone">—</td>`;
+      if (r.out === k) return `<td class="cut" title="Fewest votes: dropped, its votes go to their next choice">${r.tally[k]}<small>out</small></td>`;
+      if (k === R.winner && i === R.rounds.length - 1) return `<td class="won" title="More than half">${r.tally[k]}</td>`;
+      return `<td>${r.tally[k]}</td>`;
+    }).join('') + `</tr>`;
+  });
+  h += `<tr class="ex"><td>No day left</td>${R.rounds.map(r => `<td title="Ballots whose days are all out or ✕">${r.ex}</td>`).join('')}</tr></tbody></table>`;
+  h += `<p class="sub">Each round counts every raider's top day still in the running. With no day over half, the day with the fewest is dropped and its votes move to their next choice. Days nobody can make never run.</p>`;
+  return h;
+}
+function everyoneHTML(){
+  let rows = ROSTER.slice();
+  if (sortDay){ const key = r => { const v = votes[r[0]]; const x = v ? v.r[sortDay] : null; return x >= 1 ? x : x === 0 ? 7 : 8; };
+    rows = rows.map((r, i) => [r, i]).sort((a, b) => key(a[0]) - key(b[0]) || a[1] - b[1]).map(x => x[0]); }
+  let h = `<h3>everyone's ranks</h3><div class="mx"><div class="mh first">${sortDay ? `Sorted by ${DAYNAME[sortDay]}` : 'Tap a day to sort'}</div>${PDAYS.map(k => `<div class="mh${sortDay === k ? ' sel' : ''}" data-sort="${k}">${DAYNAME[k].slice(0, 3)}</div>`).join('')}`;
+  rows.forEach(([n, cls, role], i) => {
+    const v = votes[n], isMe = n === me;
+    const gr = i + 2;
+    h += `<div class="rowbg${isMe ? ' me' : i % 2 ? ' alt' : ''}" style="grid-row:${gr}"></div><div class="nm2${isMe ? ' me' : ''}${v ? '' : ' nv'}" style="grid-row:${gr};grid-column:1;color:${COL[cls]}">${roleIcon(role)}${esc(n)}</div>`
+      + PDAYS.map((k, j) => `<div class="cl2" style="grid-row:${gr};grid-column:${j + 2}" title="${esc(n)} · ${DAYNAME[k]}: ${!v ? "hasn't voted" : v.r[k] == null ? 'not ranked' : v.r[k] === 0 ? "can't make it" : ORD[v.r[k]] + ' choice'}">${pill(v ? v.r[k] : null)}</div>`).join('');
+  });
+  return h + `</div>`;
+}
+function render(){
+  const listOpen = $('list') && $('list').classList.contains('open');
+  $('survey').innerHTML = surveyHTML();
+  if (listOpen) openList();
+  const R = runoff();
+  $('result').innerHTML = resultHTML(R);
+  $('rounds').innerHTML = roundsHTML(R);
+  $('everyone').innerHTML = everyoneHTML();
+}
+function openList(){ $('list').classList.add('open'); $('pick').setAttribute('aria-expanded', 'true'); $('list').innerHTML = ROSTER.map(badge).join(''); }
+function closeList(){ const L = $('list'); if (L){ L.classList.remove('open'); $('pick').setAttribute('aria-expanded', 'false'); } }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b && b.id === 'pick'){ $('list').classList.contains('open') ? closeList() : openList(); return; }
+  if (b && b.classList.contains('badge')){ me = b.dataset.n; closeList(); render(); return; }
+  if (!e.target.closest('.who')) closeList();
+  if (b && b.closest('.rseg') && !b.disabled){ const v = b.dataset.v; setRank(b.closest('.rseg').dataset.k, v === 'x' ? 'x' : +v); return; }
+  const s = e.target.closest('[data-sort]');
+  if (s){ sortDay = sortDay === s.dataset.sort ? '' : s.dataset.sort; render(); if (s.closest('#result')) $('everyone').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeList(); });
+render();
+new ResizeObserver(() => $('survey').style.setProperty('--sh', $('survey').offsetHeight + 'px')).observe($('survey'));   // for its sticky spot
+</script>
+</body>
+</html>

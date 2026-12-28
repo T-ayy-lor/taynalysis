@@ -20,8 +20,9 @@ straight from the site folder.
   PUT /api/poll/vote      the end of season availability poll (poll.html): one raider's answers, no key (the page has no
                           sign-in, by design): body {"name": roster name, "d30": Dec 30th answer ("yes" | "no" |
                           null), "r": {"tue": place, "fri", "sat", "sun", "mon"}} (1 = first choice, 0 = can't make it,
-                          null = not ranked). Saves data/poll/votes.json and adds
-                          a snapshot line (when, who, before, after) to data/poll/.votes-log.jsonl (dot file: never served)
+                          null = not ranked), "tag": the browser's random ID (optional; goes in the log only, never
+                          in votes.json or a reply). Saves data/poll/votes.json and adds
+                          a snapshot line (when, who, before, after, tag) to data/poll/.votes-log.jsonl (dot file: never served)
                           -> {"ok": true, "votes": {...}}
   PUT /api/poll/open      the home page's on / off switch for the poll button (editor key): body {"open": true | false}
                           -> data/poll/settings.json
@@ -88,6 +89,7 @@ POLL_ROSTER = ('Integralgrip', 'Phurry', 'Roychi', 'Skwup', 'Snakespeare', 'Zynz
 POLL_DAYS = ('tue', 'fri', 'sat', 'sun', 'mon')       # Wednesday / Thursday are the raid nights: never asked
 POLL_RATE = (60, 600)                                  # at most 60 saves per 10 minutes from one address
 POLL_HITS = {}
+POLL_TAG = re.compile(r'[0-9a-f]{16}')                   # a browser's random ID, made by poll.js
 
 def poll_record(body):
     """A raider's saved answers from the request body, or None if anything in it isn't allowed. d30: Dec 30th; r: each day's
@@ -110,13 +112,14 @@ def poll_load():
     except (OSError, ValueError):
         return {}
 
-def poll_save(votes, name, before, after, note=None):
+def poll_save(votes, name, before, after, note=None, tag=None):
     """Write votes.json and add the snapshot line (call with GROUP_LOCK held)."""
     folder, dest, log = poll_paths()
     now = int(time.time())
     write_atomic(dest, json.dumps({'at': now, 'votes': votes}, ensure_ascii=False, separators=(',', ':')).encode())
     line = {'at': now, 'name': name, 'before': before, 'after': after}
     if note: line['note'] = note
+    if tag: line['tag'] = tag
     with open(log, 'a', encoding='utf-8') as f:
         f.write(json.dumps(line, ensure_ascii=False) + '\n')
 
@@ -407,6 +410,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(data)
             name = body.get('name')
             rec = poll_record(body) if name in POLL_ROSTER else None
+            tag = body.get('tag')
+            if not (isinstance(tag, str) and POLL_TAG.fullmatch(tag)): tag = None      # a missing or odd tag never blocks a vote
         except (ValueError, TypeError, AttributeError):
             rec = None
         if not rec:
@@ -418,7 +423,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {'ok': True, 'votes': votes})    # nothing changed: no snapshot
             rec['at'] = int(now)
             votes[name] = rec
-            poll_save(votes, name, before, rec)
+            poll_save(votes, name, before, rec, tag=tag)
         self.reply(200, {'ok': True, 'votes': votes})
 
     def put_cowboy_score(self):
@@ -498,9 +503,16 @@ def poll_cli(args):
         if 'r' not in r: return json.dumps(r)              # saved by the first version of the poll (times, not ranks)
         return f"Dec 30th {r['d30'] or 'not answered'} | " + ', '.join(f"{k} {'-' if v is None else 'no' if v == 0 else v}" for k, v in r['r'].items())
     if args[0] == '--history':
+        names = {}                                         # browser tag -> the raiders it has voted as, in order
+        for x in lines:
+            if x.get('tag') and x['name'] not in names.setdefault(x['tag'], []): names[x['tag']].append(x['name'])
+        def browser(x):
+            if not x.get('tag'): return ''
+            also = [n for n in names[x['tag']] if n != x['name']]
+            return f"  browser {x['tag'][:6]}" + (f"  << also voted as {', '.join(also)}" if also else '')
         for i, x in enumerate(lines, 1):
             if len(args) > 1 and x['name'] != args[1]: continue
-            print(f"{i:5}  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(x['at']))} UTC  {x['name']}{'  (' + x['note'] + ')' if x.get('note') else ''}")
+            print(f"{i:5}  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(x['at']))} UTC  {x['name']}{'  (' + x['note'] + ')' if x.get('note') else ''}{browser(x)}")
             print(f"       before: {show(x['before'])}")
             print(f"       after:  {show(x['after'])}")
         if not lines: print('No poll changes yet.')
