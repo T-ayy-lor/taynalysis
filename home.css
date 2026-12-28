@@ -1,0 +1,24 @@
+/* The home page and the raids page (from Taylor's Tayboard designs, 2026-12-27): 740 px column, one column on phones. */
+:root{--bg:#121113;--panel:#19181a;--ink:#ebe8ea;--muted:#a19ba0;--dim:#7a767a;--line:#302d30;--accent:#ec8ab8;--crit:#ff6b5e;--good:#6fd39a;
+  --f-display:"Barlow Semi Condensed","Arial Narrow",sans-serif;--f-body:"Source Sans 3",system-ui,-apple-system,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{margin:0;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:400 17.5px/1.4 var(--f-body)}
+.wrap{position:relative;width:min(740px,100% - 40px);margin:0 auto;padding-bottom:64px}
+a{color:inherit;text-decoration:none}
+a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h1{font:700 73.6px/1 var(--f-display);letter-spacing:.06em;padding-left:.06em;text-transform:uppercase;text-align:center;margin:0}
+.acc{color:var(--accent)}
+h2{font:700 26px/1.2 var(--f-display);margin:0}
+hr{border:0;border-top:1.5px solid var(--ink);margin:0}
+.poll{display:flex;align-items:center;justify-content:center;height:34px;padding:0 20px;border:1.5px solid var(--line);border-radius:7px;background:var(--panel);font:700 16px/1 var(--f-body);color:var(--ink);white-space:nowrap}
+.poll:not([href]){opacity:.7;color:var(--dim);cursor:not-allowed}
+.poll[href]{border-color:var(--accent);color:var(--accent)}
+.poll[href]:hover{background:var(--accent);color:var(--panel)}
+@media (max-width:800px){
+  h1{font-size:min(53.8px,13vw)}
+  h2{font-size:24px}
+  .poll{height:36px}
+}

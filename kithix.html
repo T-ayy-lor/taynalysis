@@ -203,7 +203,7 @@ td.s2{color:var(--warn);font-weight:600} td.s3{color:var(--crit);font-weight:600
 <body>
 <div class="wrap">
   <header>
-    <a class="crumb" id="teamLink" href="./">Taynalysis</a>
+    <a class="crumb" id="teamLink" href="raids.html">Taynalysis</a>
     <h1><span class="bosspick"><select id="boss" aria-label="Boss"><option value="sszorak">Sszorak</option><option value="fangs">Twin Fangs</option><option value="kithix" selected>Kith'ix</option></select></span></h1>
     <select id="night" aria-label="Raid night" hidden></select>
     <span class="sub" id="sub">Loading…</span>
@@ -727,7 +727,7 @@ setInterval(checkSite, 5000);
     b.style.width = (m.getBoundingClientRect().width + parseFloat(cs.paddingRight) + 2) + 'px'; m.remove(); };
   fit(); if (document.fonts) document.fonts.ready.then(fit);
   b.onchange = () => { location.href = bossUrl(b.value, TEAM.id); };
-  const tl = document.getElementById('teamLink'); tl.textContent = TEAM.name; tl.href = './?team=' + encodeURIComponent(TEAM.id);
+  const tl = document.getElementById('teamLink'); tl.textContent = TEAM.name; tl.href = 'raids.html?team=' + encodeURIComponent(TEAM.id);
   addEventListener('pageshow', () => { b.value = cur; fit(); });
 })();
 </script>

@@ -121,7 +121,7 @@ function buildPage(){
   const [first, ...rest] = CFG.modules;
   $('wrap').innerHTML = `
   <header>
-    <a class="crumb" id="teamLink" href="./">Taynalysis</a>
+    <a class="crumb" id="teamLink" href="raids.html">Taynalysis</a>
     <h1><span class="bosspick"><select id="boss" aria-label="Boss">${opts}</select></span></h1>
     <select id="night" aria-label="Raid night" hidden></select>
     <span class="sub" id="sub">Loading…</span>
@@ -750,7 +750,7 @@ setInterval(checkSite, 5000);
     b.style.width = (m.getBoundingClientRect().width + parseFloat(cs.paddingRight) + 2) + 'px'; m.remove(); };
   fit(); if (document.fonts) document.fonts.ready.then(fit);
   b.onchange = () => { location.href = bossUrl(b.value, TEAM.id); };
-  const tl = $('teamLink'); tl.textContent = TEAM.name; tl.href = './?team=' + encodeURIComponent(TEAM.id);
+  const tl = $('teamLink'); tl.textContent = TEAM.name; tl.href = 'raids.html?team=' + encodeURIComponent(TEAM.id);
   addEventListener('pageshow', () => { b.value = cur; fit(); });
 })();
 // Wowhead's tooltip script (falls back to its older power.js if the first URL doesn't load)

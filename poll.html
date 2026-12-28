@@ -3,26 +3,140 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-
 <title>End of season availability poll · Taynalysis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=Anton&family=Fira+Sans:wght@500;600&display=swap">
 <link rel="stylesheet" href="poll.css">
+<!-- Each raider ranks the five days (1 = first choice, ✕ = can't make it); the third night is picked by ranked choice (instant
+     runoff). Was poll-demo-2.html (Taylor 2026-12-21); the real poll since 2026-12-27, replacing the one that asked for times. -->
+<style>
+.rcol{gap:16px}
+#rounds[hidden]{display:none}
+.rcol .sec{padding:16px 18px 18px}
+.sec h3{font:700 1.15rem var(--f-display);color:var(--muted);margin:0 0 12px;letter-spacing:.01em}
+.sub{font:600 .82rem var(--f-display);color:var(--muted);margin:10px 0 0;line-height:1.35}
+
+/* rank the days */
+.rk.locked .rrow{opacity:.5}
+.rhow{font:600 .86rem var(--f-display);color:var(--muted);margin:2px 0 12px;line-height:1.3}
+.rhow b{color:var(--ink)}
+/* standard raid time on the ranking card (Taylor 2026-12-21: "note on poll standard raid time 8:30-11:30") */
+.rtime{display:flex;align-items:center;gap:8px;margin:8px 0 10px;padding:7px 10px;border:1px solid rgba(236,138,184,.45);border-radius:6px;background:rgba(236,138,184,.08);font:600 .9rem var(--f-display);color:var(--ink);line-height:1.25}
+.rtime svg{flex:none}.rtime b{color:var(--accent);white-space:nowrap}.rtime small{font:600 .78rem var(--f-display);color:var(--muted);white-space:nowrap}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rrow+.rrow{margin-top:7px}
+.rrow .dname{font:600 1.05rem var(--f-display);white-space:nowrap}
+.rseg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none;background:var(--bg)}
+.rseg button{border:0;background:transparent;font:700 .95rem var(--f-display);width:33px;height:30px;padding:0;cursor:pointer;color:var(--ink)}
+.rseg button+button{border-left:1px solid var(--line)}
+.rseg button:hover:not(:disabled){background:rgba(236,138,184,.14)}
+.rseg button:disabled{color:#3d3a3d;cursor:default}
+.rseg button.on{background:var(--accent);color:#121113}
+.rseg button.x{color:var(--crit)}
+.rseg button.x.on{background:var(--crit);color:#121113}
+.rk .hint{text-align:left;margin-top:10px}
+
+/* third night result */
+.win{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+.win b{font:700 34px var(--f-display);color:var(--accent);letter-spacing:.03em;text-transform:uppercase;line-height:1}
+.win span{font:600 .95rem var(--f-display);color:var(--muted)}
+#result{container-type:inline-size}
+/* one grid per day (same columns, so they line up); a narrow card moves the rankings bar under the day */
+.dt .dr{display:grid;grid-template-columns:92px minmax(0,1fr) minmax(0,1.3fr) 66px 62px 112px;grid-template-areas:"day can dist first avg res";align-items:center;column-gap:14px;row-gap:6px;padding:9px 0;border-bottom:1px solid var(--line)}
+.dt .dr.hr{padding:0 0 6px}
+.dt .h{font:600 .78rem var(--f-display);color:var(--muted);white-space:nowrap}
+.dt .r{text-align:right}
+.dt .c,.dt .h{min-width:0}
+.a-day{grid-area:day}.a-can{grid-area:can}.a-dist{grid-area:dist}.a-first{grid-area:first}.a-avg{grid-area:avg}.a-res{grid-area:res}
+.dt .dn2{font:700 1.1rem var(--f-display);cursor:pointer}
+.dt .dn2:hover{color:var(--accent)}
+.dt .dn2.sel{color:var(--accent)}
+.dt .num2{font:700 1rem var(--f-display)}
+.dt .res2{font:600 .9rem var(--f-display);color:var(--muted);white-space:nowrap}
+.dt .res2.w{color:var(--accent);font-weight:700}
+.cm{display:flex;align-items:center;gap:8px}
+.cm .tr{position:relative;flex:1;height:12px;border-radius:6px;background:#232125}
+.cm .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:#2f9e58}
+.cm .tr.hi{box-shadow:0 0 0 2.5px #fff,0 0 10px 2px rgba(255,255,255,.45)}
+.cm b{font:700 .95rem var(--f-display);width:22px;text-align:right}
+.cm b.hi{color:#fff}
+.dist{display:flex;height:12px;border-radius:6px;background:#232125;overflow:hidden;gap:1px}
+.dist i{display:block;height:100%}
+.rkey{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:12px;font:600 .82rem var(--f-display);color:var(--muted)}
+.rkey .o{display:flex;align-items:center;gap:6px}
+.rkey .sw{width:18px;height:11px;border-radius:3px}
+.rkey .sh{width:22px;height:12px;border-width:2.5px}
+
+/* rounds */
+.rt{width:100%;border-collapse:collapse;font:600 .95rem var(--f-display)}
+.rt th{font:600 .78rem var(--f-display);color:var(--muted);text-align:right;padding:0 0 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.rt th:first-child,.rt td:first-child{text-align:left}
+.rt td{text-align:right;padding:7px 0;border-bottom:1px solid var(--line)}
+.rt td:first-child{font-weight:700}
+.rt .gone{color:#4a464a}
+.rt .cut{color:var(--crit)}
+.rt .cut small{font:600 .72rem var(--f-display);margin-left:4px}
+.rt .won{color:var(--accent);font-weight:700}
+.rt tr.ex td{color:var(--muted);font-weight:600;border-bottom:0}
+
+/* everyone's ranks */
+.mx{display:grid;grid-template-columns:minmax(0,150px) repeat(5,minmax(0,1fr));align-items:center;row-gap:2px}
+.mx .mh{font:700 .95rem var(--f-display);text-align:center;padding:0 0 6px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+.mx .mh:hover{color:var(--accent)}
+.mx .mh.sel{color:var(--accent)}
+.mx .mh.first{text-align:left;cursor:default;color:var(--muted);font-weight:600;font-size:.8rem}
+.mx .mh.first:hover{color:var(--muted)}
+.mx .nm2{font:600 14px var(--f-display);white-space:nowrap;display:flex;align-items:center;gap:6px;overflow:hidden;height:24px;padding-left:4px}
+.mx .cl2{display:flex;justify-content:center;align-items:center;height:24px}
+.mx .rowbg{grid-column:1/-1;height:24px;border-radius:4px}
+.mx .nm2,.mx .cl2{position:relative;z-index:1}
+.mx .rowbg.alt{background:rgba(255,255,255,.025)}
+.mx .rowbg.me{background:rgba(244,140,186,.14);box-shadow:inset 0 0 0 1px rgba(244,140,186,.35)}
+.mx .nm2.me{font-weight:700}
+.mx .nm2.nv{opacity:.45}
+.pill{min-width:30px;height:19px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font:700 13px var(--f-display);padding:0 7px}
+.pill.x{color:var(--crit);border:1.5px solid rgba(255,107,94,.55);height:19px}
+.pill.na{color:#4a464a}
+.wri{display:inline-block}
+
+@media (max-width:1100px){.top .col,.ecol{max-width:640px;margin:0 auto}}
+.ecol{margin-top:16px}
+/* both columns end level: the shorter one's last card takes up what's left */
+@media (min-width:1101px){#survey .sec:last-child,.rcol .sec:last-child{flex:1}}
+@media (max-width:700px){
+  .page{padding:12px 10px 32px}
+  .rcol .sec,.col .sec{padding:12px}
+  .title h1{font-size:38px}
+  .mx{grid-template-columns:minmax(0,112px) repeat(5,minmax(0,1fr))}
+  .mx .nm2{font-size:13px;gap:4px;padding-left:2px}
+  .mx .mh{font-size:.85rem}
+  .pill{min-width:24px;padding:0 5px;font-size:12px}
+  .win b{font-size:28px}
+}
+@media (max-width:380px){.rseg button{width:30px}}
+/* results table in a narrow card: the rankings bar goes on its own line under each day */
+@container (max-width:720px){
+  .dt .dr{grid-template-columns:84px minmax(0,1fr) 54px 54px 104px;grid-template-areas:"day can first avg res" ". dist dist dist dist"}
+  .dt .h.a-dist{display:none}
+}
+@container (max-width:470px){
+  .dt .dr{grid-template-columns:76px minmax(0,1fr) 92px;grid-template-areas:"day can res" ". dist dist"}
+  .dt .a-first,.dt .a-avg{display:none}
+}
+</style>
 </head>
 <body>
 <div class="page">
-  <p class="demo-note" hidden><b>Demo</b> with made-up answers. Nothing you change here is saved.</p>
-  <div class="top"><div id="deskSurvey"></div><div class="month" id="month"></div></div>
-  <div class="note"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ec8ab8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5.5l3.5 2"/></svg><span class="t"><span class="m">If your availability changes with time, <b>please update your available times!</b></span><span class="s">if you feel so inclined, I guess.</span></span></div>
-  <section class="weekly" id="weekly"></section>
-</div>
-<div class="phone-ui">
-  <p class="demo-note" hidden><b>Demo</b> with made-up answers. Nothing you change here is saved.</p>
-  <nav class="tabs" id="tabs"></nav><div class="dots" id="dots"></div>
-  <div class="swipe" id="swipe"></div>
+  <div class="top">
+    <div class="col" id="survey"></div>
+    <div class="col rcol">
+      <section class="sec" id="result"></section>
+      <section class="sec" id="rounds"></section>
+    </div>
+  </div>
+  <div class="col ecol"><section class="sec" id="everyone"></section></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
-
 <script src="poll.js"></script>
 </body>
 </html>

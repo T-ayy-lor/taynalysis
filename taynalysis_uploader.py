@@ -23,7 +23,7 @@ BRANCH = 'main'
 TEAMS = [('ac-mythic', 'AC Mythic (W/TR)'), ('ac-heroic', 'AC Heroic (T)'), ('ac-weekend', 'AC Weekend (S)')]   # same ids as shared.js
 TIER = 'venomous-abyss'                    # this raid's folder name, also in shared.js
 # set by set_team(): Sszorak nights folder and its list of nights (read by the page's night picker), same for Twin Fangs
-NIGHT_DIR = INDEX_PATH = FANGS_DIR = FANGS_INDEX = SETUP_PATH = KITH_DIR = KITH_INDEX = ACT_DIR = ACT_INDEX = None
+NIGHT_DIR = INDEX_PATH = FANGS_DIR = FANGS_INDEX = SETUP_PATH = KITH_DIR = KITH_INDEX = ACT_DIR = ACT_INDEX = SEASON_DIR = SEASON_INDEX = None
 TOKEN_FILE = os.path.expanduser('~/.taynalysis_uploader_token')
 POLL_SECONDS = 3
 MIN_UPLOAD_GAP = 360        # seconds between uploads to GitHub: GitHub Pages has a soft limit of 10 site builds per hour
@@ -44,7 +44,7 @@ is_groups_file = lambda f: f.startswith('groups-') and f.endswith('.json')
 # the end of season availability poll's answers: saved on the server by poll.html (PUT /api/poll/vote); site_files never
 # sends them (the server's copy is the real one), backup_groups copies them home
 # (same for the Talebound map's markers, saved by its admin through PUT /api/talebound)
-POLL_FILES = ('data/poll/votes.json', 'data/talebound/pins.json')
+POLL_FILES = ('data/poll/votes.json', 'data/poll/settings.json', 'data/talebound/pins.json')
 
 ENC, BOSS_NPC = '3420', '-257347-'           # Sszorak encounter ID and creature ID
 VIR_A, VIR_B, BOOM = '1297707', '1299899', '1300089'
@@ -1622,6 +1622,149 @@ def activity_entry(data, f):
     return {'file': f, 'log': data['log'], 'date': f'{d.month}/{d.day}/{d.year}' if d else None, 'updated': data['updated']}
 
 
+class SeasonParser:
+    """The raids page's season stats (Taylor 2026-12-27): one small record per log, from every raid boss pull in it (any boss,
+    Normal / Heroic / Mythic). Interrupts, battle resses, dispels, gateways, deaths and the biggest hit count during pulls;
+    healthstones (6262 and Pact of Gluttony's Demonic Healthstone 452930), potions and augment runes count from half an hour
+    before the first pull to the end of the last one, so the ones used between pulls are in too.
+    only = [UTC start, ...]: keep just these pulls (used once, to read past nights with exactly the pulls the site already has)."""
+    RAID, STONES = {14, 15, 16}, {'6262', '452930'}
+    HEALTH = re.compile(r'(Heal|Health)[^"]*Potion|Potion of [^"]*Heal', re.I)
+    POTION, RUNE = re.compile(r'Potion|Draught', re.I), re.compile(r'Augment(ation| Rune)', re.I)
+    BEFORE = 1800
+
+    def __init__(self, only=None):
+        self.leftover, self.tz, self.only = '', None, only
+        self.pulls, self.cur, self.names, self.owner, self.finished = [], None, {}, {}, 0
+        self.used, self.big = [], None           # used: [UTC, kind, player]; big: the biggest hit
+        self.count = {}                          # player -> {stat: n}
+
+    def feed(self, text):
+        text = self.leftover + text
+        end = text.rfind('\n')
+        if end < 0: self.leftover = text; return
+        self.leftover = text[end + 1:]
+        for l in text[:end].split('\n'):
+            i = l.find('  ')
+            if i < 0: continue
+            j = l.find(',', i)
+            f = self.EVENTS.get(l[i + 2:j])
+            if f is None or (f is SeasonParser.damage and (self.cur is None or not l.startswith('Player-', j + 1))): continue
+            try: f(self, l, l[i + 2:])
+            except (IndexError, ValueError): pass
+
+    def utc(self, l):
+        if self.tz is None: self.tz = log_tz(l)
+        return Parser.ts(l) - (self.tz or 0) * 3600
+
+    def add(self, who, stat, n=1):
+        c = self.count.setdefault(who, {}); c[stat] = c.get(stat, 0) + n
+
+    def player(self, guid, name):
+        """The player behind a source: a pet's owner for pets (a Felhunter's Spell Lock is its warlock's kick)."""
+        if guid.startswith('Player-'):
+            self.names[guid] = name.strip('"').split('-')[0]; return guid
+        return self.owner.get(guid)
+
+    def start(self, l, rest):
+        r = Parser.split(rest); t = self.utc(l)
+        if self.cur:      # a pull with no end in the log (a disconnect): kept without a length, so the numbers match the boss pages
+            c = self.cur; self.pulls.append([c['t'], None, c['enc'], c['name'], c['diff'], False, len(c['who']), 0, None])
+        self.cur = None
+        if int(r[3]) not in self.RAID or (self.only is not None and not any(abs(t - x) < 3 for x in self.only)): return
+        self.cur = {'t': t, 'enc': r[1], 'name': r[2].strip('"'), 'diff': int(r[3]), 'who': set(), 'dead': {}, 'spirit': {}}
+
+    def stop(self, l, rest):
+        c, self.cur = self.cur, None
+        if not c: return
+        r = rest.split(','); dead, who = c['dead'], c['who']
+        kill, dur = r[5] == '1', int(r[6]) / 1000
+        last = None
+        if kill:
+            for g in who: self.add(g, 'kills')
+        elif who and len(dead) * 2 >= len(who):      # a real wipe: the last one up (the only survivor, or the last to die)
+            up = who - set(dead)
+            last = next(iter(up)) if len(up) == 1 else max(dead, key=dead.get) if not up else None
+            if last: self.add(last, 'last')
+        self.pulls.append([c['t'], dur, c['enc'], c['name'], c['diff'], kill, len(who), len(set(dead) & who), last]); self.finished += 1
+
+    def info(self, l, rest):
+        if self.cur: self.cur['who'].add(rest.split(',', 2)[1])
+
+    def died(self, l, rest):
+        if not self.cur or ',Player-' not in rest: return
+        r = Parser.split(rest)
+        if r[-1].strip() == '1': return                # Feign Death
+        t = Parser.ts(l); sp = self.cur['spirit'].get(r[5])     # dead since the spirit form began (see aura)
+        self.names[r[5]] = r[6].strip('"').split('-')[0]; self.cur['dead'][r[5]] = sp if sp and t - sp < 30 else t
+
+    def by(stat):
+        def f(self, l, rest):
+            if not self.cur: return
+            r = rest.split(',', 3); g = self.player(r[1], r[2])
+            if g: self.add(g, stat)
+        return f
+
+    def cast(self, l, rest):
+        if rest.startswith('SPELL_CAST_SUCCESS,Pet-'):
+            r = rest.split(',', 14)
+            if r[13].startswith('Player-'): self.owner[r[1]] = r[13]
+            return
+        if not rest.startswith('SPELL_CAST_SUCCESS,Player-'): return
+        r = rest.split(',', 11); sid, sn = r[9], r[10]
+        kind = 'stone' if sid in self.STONES else 'rune' if self.RUNE.search(sn) else 'potion' if self.POTION.search(sn) else None
+        if not kind: return
+        g = self.player(r[1], r[2]); t = self.utc(l)
+        self.used.append((t, kind, g))
+        if kind == 'potion' and self.HEALTH.search(sn): self.used.append((t, 'health', g))
+
+    def aura(self, l, rest):
+        if self.cur and ',27827,' in rest:
+            r = rest.split(',', 6)
+            # Spirit of Redemption: the priest is dead from here on, but the log only says so when the form ends, if at all
+            if r[5].startswith('Player-') and r[5] in self.cur['who']: self.cur['spirit'][r[5]] = self.cur['dead'][r[5]] = Parser.ts(l)
+        elif self.cur and ',113942,' in rest:                # Demonic Gateway's debuff: they went through one
+            r = Parser.split(rest)
+            if r[5].startswith('Player-'): self.player(r[5], r[6]); self.add(r[5], 'gate')
+
+    def damage(self, l, rest):
+        r = rest.split(','); k = 9 if rest.startswith('SWING') else 12
+        if r[5].startswith('Player-') or len(r) < k + 20: return
+        if ',"' in rest and rest.count('"') > (4 if k == 9 else 6): r = Parser.split(rest)
+        n = int(r[k + 19])
+        if self.big is None or n > self.big[0]:
+            self.player(r[1], r[2])
+            self.big = [n, r[1], 'Melee' if k == 9 else r[10].strip('"'), r[6].strip('"'), self.utc(l)]
+
+    EVENTS = {'ENCOUNTER_START': start, 'ENCOUNTER_END': stop, 'COMBATANT_INFO': info, 'UNIT_DIED': died, 'SPELL_CAST_SUCCESS': cast,
+              'SPELL_INTERRUPT': by('kicks'), 'SPELL_RESURRECT': by('res'), 'SPELL_DISPEL': by('dispels'), 'SPELL_STOLEN': by('dispels'),
+              'SPELL_AURA_APPLIED': aura, 'SPELL_DAMAGE': damage, 'RANGE_DAMAGE': damage, 'SWING_DAMAGE': damage}
+
+    def build(self, log_name):
+        """This log's record, None before its first finished pull. pulls: [UTC start, length, encounter id, boss, difficulty, kill,
+        raiders, how many died, last one up, its number that night among this boss's pulls on this difficulty]."""
+        if not self.pulls: return None
+        nm = lambda g: self.names.get(g)
+        a, b = self.pulls[0][0] - self.BEFORE, self.pulls[-1][0] + (self.pulls[-1][1] or 0)
+        who = {}
+        for g, c in self.count.items():
+            if nm(g): who.setdefault(nm(g), {}).update(c)
+        potions = 0
+        for t, kind, g in self.used:
+            if not a <= t <= b: continue
+            if kind == 'potion': potions += 1; continue
+            if nm(g): p = who.setdefault(nm(g), {}); p[kind] = p.get(kind, 0) + 1
+        seq, pulls = {}, []
+        for t, d, enc, name, diff, kill, n, dead, last in self.pulls:
+            if enc == ENC and d is not None and d < 2: continue          # Sszorak's page leaves these out too
+            seq[enc, diff] = seq.get((enc, diff), 0) + 1
+            pulls.append([round(t), None if d is None else round(d, 1), enc, name, diff, kill, n, dead, nm(last) if last else None, seq[enc, diff]])
+        big = self.big and [self.big[0], nm(self.big[1]), self.big[2], self.big[3], round(self.big[4])]
+        first = datetime.fromtimestamp(self.pulls[0][0] + (self.tz or 0) * 3600, timezone.utc)
+        return {'log': log_name, 'date': f'{first.month}/{first.day}/{first.year}', 'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                'tz': self.tz, 'pulls': pulls, 'who': who, 'potions': potions, 'big': big}
+
+
 # ---- GitHub ----
 def get_token():
     tok = os.environ.get('GITHUB_TOKEN')
@@ -1784,7 +1927,7 @@ class ServerUploader:
             cur = self.get_text(ip)
             try: idx = json.loads(cur) if cur else None
             except ValueError: idx = None
-            itext = json.dumps(merge_index(idx, entry), indent=1, ensure_ascii=False).encode('utf-8')
+            itext = json.dumps(merge_index(idx, entry), indent=None if ip == SEASON_INDEX else 1, ensure_ascii=False).encode('utf-8')
             bar(step, steps, f'Uploading {ip}'); step += 1
             self.put(ip, itext); total += len(itext); self.keep(ip, itext)
         bar(steps, steps, f'Done · {fmt_size(total)} uploaded')
@@ -2045,12 +2188,13 @@ def stamp(): return datetime.now().strftime('%H:%M:%S')
 
 def set_team(team):
     """Point every data path at this team's folder."""
-    global NIGHT_DIR, INDEX_PATH, FANGS_DIR, FANGS_INDEX, SETUP_PATH, KITH_DIR, KITH_INDEX, ACT_DIR, ACT_INDEX
+    global NIGHT_DIR, INDEX_PATH, FANGS_DIR, FANGS_INDEX, SETUP_PATH, KITH_DIR, KITH_INDEX, ACT_DIR, ACT_INDEX, SEASON_DIR, SEASON_INDEX
     base = f'data/{team}/{TIER}'
     NIGHT_DIR, FANGS_DIR = f'{base}/sszorak', f'{base}/twin-fangs'
     INDEX_PATH, FANGS_INDEX, SETUP_PATH = f'{NIGHT_DIR}/nights.json', f'{FANGS_DIR}/nights.json', f'{FANGS_DIR}/setup.txt'
     KITH_DIR = f'{base}/kithix'; KITH_INDEX = f'{KITH_DIR}/nights.json'   # Kith'ix is its own one-boss raid, kept with this season's bosses
     ACT_DIR = f'{base}/activity'; ACT_INDEX = f'{ACT_DIR}/nights.json'   # every boss pull and trash fight, for the timelines
+    SEASON_DIR = f'{base}/season'; SEASON_INDEX = f'{SEASON_DIR}/nights.json'   # the raids page's season stats, one record per log
     for b in FAIL_BOSSES: b['dir'] = f"{base}/{b['slug']}"; b['index'] = f"{b['dir']}/nights.json"   # the other bosses of the tier
 
 TEAM_DAYS = {0: 'ac-mythic', 1: 'ac-heroic', 2: 'ac-mythic', 3: 'ac-mythic', 5: 'ac-weekend'}   # Mon (Heroic night), Tue, Wed, Thu, Sat
@@ -2144,7 +2288,7 @@ def main():
             sys.exit(f'Could not reach GitHub: {e.reason}')
         print(f'[{stamp()}] Connected to github.com/{REPO}')
 
-    path, fh, parser, fangs, kith, act, seen_finished, pending, last_upload = None, None, None, None, None, None, None, False, 0.0
+    path, fh, parser, fangs, kith, act, season, seen_finished, pending, last_upload = None, None, None, None, None, None, None, None, False, 0.0
     nsrt_state = {}
     fails = []      # one FailParser per boss in FAIL_BOSSES
 
@@ -2190,6 +2334,10 @@ def main():
         if adata['pulls'] or adata['trash']:      # every boss pull and trash fight, for the timelines
             f = f'{ACT_DIR}/{stem}.json'; parts.append((f, adata, ACT_INDEX, activity_entry(adata, f)))
             if not whats: whats.append(f"{adata['pulls'][-1][3].strip(chr(34))} pull {len(adata['pulls'])}" if adata['pulls'] else 'trash')
+        try:       # the raids page's season stats: never allowed to hold up the raid's own data
+            sdata = season.build(log_name)
+            if sdata: f = f'{SEASON_DIR}/{stem}.json'; parts.append((f, sdata, SEASON_INDEX, {'file': f, **sdata}))
+        except Exception as e: print(f'[{stamp()}] Season stats skipped: {e}')
         if not parts: return True
         what = ', '.join(whats)
         if dry:
@@ -2230,7 +2378,7 @@ def main():
                 newest = None
             if newest and newest != path:
                 if fh: fh.close()
-                path, fh, parser, fangs, kith, act = newest, open(newest, 'rb'), Parser(), FangsParser(), KithixParser(), ActivityParser()
+                path, fh, parser, fangs, kith, act, season = newest, open(newest, 'rb'), Parser(), FangsParser(), KithixParser(), ActivityParser(), SeasonParser()
                 fails = [FailParser(b) for b in FAIL_BOSSES]
                 dec, pos = codecs.getincrementaldecoder('utf-8')(errors='replace'), 0
                 seen_finished, pending = None, False
@@ -2245,6 +2393,8 @@ def main():
                     text = dec.decode(chunk)
                     parser.feed(text); fangs.feed(text); kith.feed(text); act.feed(text)
                     for fp in fails: fp.feed(text)
+                    try: season.feed(text)
+                    except Exception as e: print(f'[{stamp()}] Season stats: {e}')
                     if up and up.live and not path_override: live_note(up, text, live_state)   # pages follow the raid to the boss being pulled
                     if show: bar(pos, total, f'Reading log  {fmt_size(pos)} of {fmt_size(total)}')
                 if show:

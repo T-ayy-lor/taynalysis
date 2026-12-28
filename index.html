@@ -5,306 +5,117 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Taynalysis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Press+Start+2P&family=Source+Sans+3:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Noto+Sans+Math&family=Noto+Sans+Symbols:wght@400;700&family=Noto+Sans+Symbols+2&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400;1,700&display=swap">
+<link rel="stylesheet" href="home.css">
 <style>
-:root{
-  --bg:#fbe4ee; --panel:#fff2f8; --ink:#4a1832; --muted:#93506f; --line:#f2c3d8; --accent:#c23d7e; --crit:#c0392b; --good:#2e8b57;
-  --f-display:"Barlow Semi Condensed","Arial Narrow",sans-serif;
-  --f-body:"Source Sans 3",system-ui,-apple-system,sans-serif;
-  color-scheme:light;
+.wrap{padding-top:clamp(43px,21.4vh,231px)}
+/* the intro: only "it ain't slop" shows; a click fades the rest in, another fades it out. Its room is kept, so nothing moves */
+.intro{width:638px;margin:44px auto 0;text-align:center;color:var(--muted)}
+.intro p{margin:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s}
+.intro.open p{opacity:1;visibility:visible}
+.intro b{font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.intro button{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:inherit;font:inherit;padding:0 6px;cursor:pointer}
+.intro button:hover,.intro.open button{color:var(--ink)}
+.intro svg{width:16px;height:16px}
+.intro+hr{margin-top:18px}
+section{position:relative;display:flex;justify-content:space-between;gap:20px;min-height:178.5px;padding:24px 0}
+.txt{width:308px;flex:none;display:flex;flex-direction:column;align-items:flex-start}
+.txt p{margin:5px 0 0;color:var(--muted)}
+.btns{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+.btn{display:flex;align-items:center;height:60px;padding:0 20px 0 13px;border:1px solid var(--muted);border-radius:10px;background:var(--panel);box-shadow:inset 0 0 0 1.5px var(--line);font:700 21px/1 var(--f-body);white-space:nowrap}
+.btn img{display:block;margin-right:10px;flex:none}
+a.btn{transition:border-color .15s,color .15s}
+a.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.off{opacity:.7;border-color:var(--line);box-shadow:none;color:var(--dim);cursor:not-allowed}
+.btn.off:not(.alien) img{opacity:.55}
+.ic{display:flex;justify-content:center;width:41px;margin-right:10px;flex:none}
+.ic img{margin:0}
+/* sections still to come: unreadable on purpose */
+.alien{font-family:var(--f-body),"Apple Symbols","Segoe UI Symbol","Noto Sans Symbols","Noto Sans Symbols 2","Noto Sans Math",sans-serif;font-style:italic;color:#8c898c;user-select:none;-webkit-user-select:none}
+.txt.alien{opacity:.8}.txt.alien h2{font-family:inherit;font-style:italic}.txt.alien p{color:inherit}
+.btn.alien{color:#8c898c;opacity:.65}
+.btn.alien b{margin-left:32px;font-size:24px;color:#737073}
+.pollrow{display:flex;align-items:center;gap:12px;margin-top:auto}
+/* the poll button's on / off switch: only for a signed-in admin */
+.sw{display:flex;align-items:center;gap:7px;border:0;background:none;padding:4px;color:var(--muted);font:600 13px/1 var(--f-body);cursor:pointer;white-space:nowrap}
+.sw i{position:relative;width:34px;height:20px;border-radius:10px;background:var(--line);transition:background .15s}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.sw[aria-checked=true] i{background:var(--accent)}
+.sw[aria-checked=true] i::after{transform:translateX(14px);background:var(--panel)}
+.sw:disabled{opacity:.5}
+.sw.bad{color:var(--crit)}
+.sw[hidden]{display:none}
+@media (max-width:800px){
+  .wrap{padding-top:43px}
+  .intro{display:none}   /* not in the phone design */
+  h1+.intro+hr{margin-top:33px}
+  section{display:block;min-height:0;padding:20px 0}
+  .txt{width:auto;font-size:16px}
+  .btns{display:block;margin-top:14px}
+  .btn{height:52px;font-size:19px;padding:0 18px 0 14px;margin-top:8px}
+  .btns .btn:first-child{margin-top:0}
+  .ic,.btn.alien img{width:38px}.ic img{max-height:45px;object-fit:contain}
+  .btn.alien img{height:24px}
+  .btn.alien b{margin-left:auto;font-size:22px}
+  .pollrow{position:static;margin-top:8px}
+  .pollrow .poll{flex:1}
+  .tools{display:flex;flex-direction:column;gap:0}
+  .tools .txt{display:contents}
+  .tools .txt h2{order:1}.tools .txt p{order:2;font-size:16px}.tools .btns{order:3}.tools .pollrow{order:4;align-self:stretch}
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#121113; --panel:#19181a; --ink:#ebe8ea; --muted:#a19ba0; --line:#302d30; --accent:#ec8ab8; --crit:#ff6b5e; --good:#6fd39a; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#121113; --panel:#19181a; --ink:#ebe8ea; --muted:#a19ba0; --line:#302d30; --accent:#ec8ab8; --crit:#ff6b5e; --good:#6fd39a; color-scheme:dark}
-*{box-sizing:border-box}
-*{scrollbar-width:none}
-*::-webkit-scrollbar{display:none;width:0;height:0}
-html,body{margin:0;overflow-x:hidden}
-body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
-.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 48px;display:flex;flex-direction:column;align-items:center}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.seg button{border:0;background:transparent;color:var(--ink);font:600 .8rem var(--f-body);padding:4px 9px;cursor:pointer}
-.seg button+button{border-left:1px solid var(--line)}
-.seg button[aria-pressed=true]{background:var(--accent);color:var(--panel)}
-.seg button:disabled{opacity:.35;cursor:not-allowed}   /* a difficulty with no pulls */
-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-h1{font-family:var(--f-display);font-weight:700;font-size:clamp(2.6rem,13vw,4.6rem);letter-spacing:.06em;line-height:1;text-transform:uppercase;margin:28px 0 0;text-align:center}
-h1 .acc{color:var(--accent)}   /* the T and Y of TAYNALYSIS in the paladin pink */
-h1 a{color:inherit;text-decoration:none}   /* the title starts over: no team, no difficulty */
-h1 a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-.step{font-family:var(--f-display);font-weight:600;font-size:1.35rem;color:var(--muted);margin:30px 0 10px;text-align:center}
-.step:first-of-type{margin-top:22px}
-.step.sm{font-size:1.15rem;margin-bottom:6px}   /* the team and difficulty steps: one size down from boss, cropped tight */
-.teampick{position:relative;width:min(100%,230px)}   /* widened by script to the difficulty switch's width */
-.teampick select{appearance:none;-webkit-appearance:none;width:100%;font:600 .9rem var(--f-body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 28px 5px 10px;cursor:pointer}
-.teampick select:invalid{color:var(--muted)}
-.teampick select:hover{border-color:var(--accent)}
-.teampick select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.teampick select option{color:var(--ink);background:var(--panel)}
-.teampick::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
-.bosses{list-style:none;margin:26px 0 0;padding:0;width:100%;display:flex;flex-direction:column;gap:8px}
-.boss{position:relative;display:grid;grid-template-columns:128px minmax(0,1fr);align-items:center;height:66px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;transition:border-color .15s}
-.boss>*{transition:opacity .35s,filter .35s}
-.pic{height:100%;border-right:1px solid var(--line);border-radius:7px 0 0 7px;overflow:hidden;background:color-mix(in srgb,var(--line) 55%,var(--panel))}
-.pic img{display:block;width:100%;height:100%;object-fit:contain}   /* Encounter Journal portraits: 128x64 */
-.nm{font-family:var(--f-display);font-weight:600;font-size:1.3rem;letter-spacing:.01em;text-align:center;padding:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15}
-.nm .ps{display:block;font:600 .78rem var(--f-body);letter-spacing:0;color:var(--muted)}   /* pulls on the chosen difficulty, killed or best health */
-.nm .ps .k{color:var(--good)}
-/* difficulty picker: same switch as the boss pages, bigger; dim until a team is chosen */
-.diffpick button{font-size:.95rem;padding:8px 16px}
-/* the end of season availability poll, in the team picker's old place */
-.pollbtn{display:flex;align-items:center;justify-content:center;margin-top:22px;width:min(100%,230px);height:34px;padding:0 14px;font:600 .95rem var(--f-body);color:var(--accent);background:var(--panel);border:1px solid var(--accent);border-radius:6px;text-decoration:none;white-space:nowrap}
-a.pollbtn:hover{background:var(--accent);color:var(--panel)}
-.pollbtn.off{color:var(--muted);border-color:var(--line);opacity:.45;filter:grayscale(1);cursor:not-allowed}
-.diffpick button span{font-family:ui-monospace,Menlo,monospace;font-weight:400;font-size:.82rem;margin-left:4px;opacity:.75}
-.diffpick.locked{opacity:.22;filter:grayscale(1)}
-a.boss:hover{border-color:var(--accent)}
-a.boss:hover .nm{color:var(--accent)}
-.boss:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-/* dim the picture and name, not the row, so the tooltip stays at full strength */
-.boss.off{cursor:not-allowed}
-.boss.off>*{opacity:.4;filter:grayscale(1)}
-.bosses.locked .boss>*{opacity:.22;filter:grayscale(1)}
-.bosses.locked .boss{background:transparent}
-/* "Not yet supported" / "Choose your team first": on hover, keyboard focus, or a tap */
-.boss[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font:600 .8rem var(--f-body);padding:5px 9px;border-radius:5px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s;z-index:2}
-.boss[data-tip]:hover::after,.boss[data-tip]:focus-visible::after,.boss[data-tip].tip::after{opacity:1}
-@media (max-width:420px){ .boss{grid-template-columns:104px minmax(0,1fr);height:54px} .nm{font-size:1.1rem;padding:0 8px} }
-/* the boss list folds away under its heading (Taylor 2026-12-20); open or shut is remembered (localStorage 'tay-bosses-open') */
-/* a button (Taylor 2026-12-20: "should look like a button", label "WoW"; then "dress up the wow button. pull some logos"): the
-   in-game World of Warcraft: Midnight logo (interface/glues/common/glues-wow-midnightlogo.blp, file 7242277 via wago.tools,
-   cropped, img/logos/midnight*.png at 1x / 2x / 3x), then WoW, then the arrow, on a faint Midnight-purple glow; the poll button's
-   width. The difficulty switch and the boss list sit inside. */
-.bosslist{width:100%;text-align:center}   /* not flex: older Safari ignores flex on <details> */
-.bosslist>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px;user-select:none;
-  margin:22px auto 0;width:min(100%,230px);height:66px;padding:0 14px;font:700 1.7rem/1 var(--f-display);letter-spacing:.04em;color:var(--ink);
-  background:radial-gradient(ellipse 60% 120% at 30% 50%,rgba(132,104,255,.24),transparent 70%),var(--panel);
-  border:1px solid color-mix(in srgb,#8468ff 45%,var(--line));border-radius:8px;transition:border-color .15s,box-shadow .15s}
-.bosslist>summary img{display:block;width:85px;height:56px;flex:none;filter:drop-shadow(0 0 6px rgba(132,104,255,.35))}
-.bosslist>summary::-webkit-details-marker{display:none}
-.bosslist>summary::after{content:"";width:6px;height:6px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-30%) rotate(45deg);transition:transform .15s}
-.bosslist[open]>summary::after{transform:translateY(20%) rotate(-135deg)}
-.bosslist>summary:hover,.bosslist[open]>summary{border-color:var(--accent);box-shadow:0 0 14px rgba(132,104,255,.25)}
-.bosslist>summary:hover{color:var(--accent)}
-.bosslist>summary:hover::after{border-color:var(--accent)}
-.bosslist>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.bosslist .bosses{margin-top:4px}
-/* the Cowboy game's button (Taylor 2026-12-20: "in the style of main menu button ... it should look out of place"): the game's
-   wooden plank (ui/WoodButton.gd), drawn at 3 screen pixels per game pixel (--p), in its pixel font, with the cowboy's head
-   (top-left 15 x 11 of his idle frame, inlined). Layout in game pixels: 1 outline, 1 light top line, 1 gap, the head
-   (11 tall, with a 1 px black outline), 1 gap, 1 dark bottom line, 1 outline = 19 tall. Corners cut like the game's. */
-.cowboywrap{position:relative;margin-top:22px;filter:drop-shadow(0 6px 0 rgba(0,0,0,.45))}   /* the plank's shadow, 2 game pixels down */
-/* rounded (Taylor 2026-12-20): pixel-stepped corners, rows cut in 3 / 1 / 1 game pixels; the outline is the plank itself, the wood
-   (::before) sits 1 game pixel in with its own corner (2 / 1), so the outline follows the curve. The wrap is moved onto whole screen
-   pixels by snapCowboy(): centred, the plank landed on half pixels (x 384.5) and every art pixel was smeared over two. */
-.cowboy{--p:3px;position:relative;display:flex;align-items:flex-start;box-sizing:border-box;height:calc(19*var(--p));
-  padding:calc(3*var(--p)) calc(7*var(--p)) 0 calc(8*var(--p));background:#2b1708;
-  clip-path:polygon(0 calc(3*var(--p)),calc(1*var(--p)) calc(3*var(--p)),calc(1*var(--p)) calc(1*var(--p)),calc(3*var(--p)) calc(1*var(--p)),calc(3*var(--p)) 0,calc(100% - 3*var(--p)) 0,calc(100% - 3*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(3*var(--p)),100% calc(3*var(--p)),100% calc(100% - 3*var(--p)),calc(100% - 1*var(--p)) calc(100% - 3*var(--p)),calc(100% - 1*var(--p)) calc(100% - 1*var(--p)),calc(100% - 3*var(--p)) calc(100% - 1*var(--p)),calc(100% - 3*var(--p)) 100%,calc(3*var(--p)) 100%,calc(3*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 3*var(--p)),0 calc(100% - 3*var(--p)));
-  text-decoration:none;color:#fff2c9;-webkit-tap-highlight-color:transparent}
-.cowboy::before{content:"";position:absolute;inset:var(--p);background:#8a5a2b;
-  box-shadow:inset 0 var(--p) 0 #c58a4d,inset 0 calc(-1*var(--p)) 0 #5e3b1a;
-  clip-path:polygon(0 calc(2*var(--p)),calc(1*var(--p)) calc(2*var(--p)),calc(1*var(--p)) calc(1*var(--p)),calc(2*var(--p)) calc(1*var(--p)),calc(2*var(--p)) 0,calc(100% - 2*var(--p)) 0,calc(100% - 2*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(1*var(--p)),calc(100% - 1*var(--p)) calc(2*var(--p)),100% calc(2*var(--p)),100% calc(100% - 2*var(--p)),calc(100% - 1*var(--p)) calc(100% - 2*var(--p)),calc(100% - 1*var(--p)) calc(100% - 1*var(--p)),calc(100% - 2*var(--p)) calc(100% - 1*var(--p)),calc(100% - 2*var(--p)) 100%,calc(2*var(--p)) 100%,calc(2*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 1*var(--p)),calc(1*var(--p)) calc(100% - 2*var(--p)),0 calc(100% - 2*var(--p)))}
-.cowboy>*{position:relative}
-/* the head: real PNGs (img/cowboy/) cut from the game's player/playersprite/Idle-1.png (top-left 15 x 11) with the 1 game px black
-   outline baked in (17 x 13), stored at 3 / 6 / 9 screen px per game px for 1x / 2x / 3x screens, so the browser draws them 1:1
-   (Taylor 2026-12-20: the old inlined copy was resampled, half-transparent edges, and scaled + outlined by CSS: blurry) */
-.cowboy img{display:block;width:calc(17*var(--p));height:calc(13*var(--p));margin:0 calc(6*var(--p)) 0 calc(-1*var(--p));image-rendering:pixelated}
-/* 8 px font = 8 game pixels; capitals fill the top 7 rows, so the text starts 2 rows below the head's top to sit centered */
-.cowboy span{display:block;margin-top:calc(3*var(--p));font:calc(8*var(--p))/calc(8*var(--p)) "Press Start 2P",monospace;letter-spacing:0;
-  -webkit-font-smoothing:none;
-  text-shadow:var(--p) 0 #000,calc(-1*var(--p)) 0 #000,0 var(--p) #000,0 calc(-1*var(--p)) #000,var(--p) var(--p) #000,calc(-1*var(--p)) var(--p) #000,var(--p) calc(-1*var(--p)) #000,calc(-1*var(--p)) calc(-1*var(--p)) #000}
-.cowboy:hover,.cowboy:focus-visible{background:#ffd94d;color:#ffd94d;outline:none}
-.cowboy:hover::before,.cowboy:focus-visible::before{background:#a36b36}
-.cowboy:active{transform:translateY(var(--p))}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1><a href="./" id="home" title="Start over"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
-  <!-- the team picker is gone from the page (Taylor 2026-12-20); the team still comes from ?team= (default AC Mythic) -->
-  <select id="team" hidden><option value="" disabled selected hidden>choose a team</option></select>
-  <!-- end of season availability poll (turned off again 2026-12-20, Taylor: "turn off the poll button on home page";
-       to open it, swap the span for: <a class="pollbtn" href="poll">end of season availability poll</a>) -->
-  <span class="pollbtn off" aria-disabled="true" title="Not open yet">end of season availability poll</span>
-  <!-- Taylor's game, Cowboy (taynalysis.com/cowboy/) -->
-  <div class="cowboywrap"><a class="cowboy" href="cowboy/" title="Play Cowboy"><img src="img/cowboy/head.png" srcset="img/cowboy/head.png 1x, img/cowboy/head-2x.png 2x, img/cowboy/head-3x.png 3x" width="51" height="39" alt=""><span>Cowboy</span></a></div>
-  <details class="bosslist" id="bossBox">
-    <summary><img src="img/logos/midnight.png" srcset="img/logos/midnight.png 1x, img/logos/midnight-2x.png 2x, img/logos/midnight-3x.png 3x" width="85" height="56" alt="World of Warcraft: Midnight"><span>WoW</span></summary>
-    <h2 class="step sm" id="diffHead">select difficulty</h2>
-    <div class="seg diffpick locked" id="diffSeg" role="group" aria-labelledby="diffHead">
-      <button type="button" data-d="14" disabled>normal<span></span></button><button type="button" data-d="15" disabled>heroic<span></span></button><button type="button" data-d="16" disabled>mythic<span></span></button>
-    </div>
-    <ol class="bosses locked" id="bosses" aria-label="Bosses"></ol>
-  </details>
+  <h1><a href="./"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
+  <div class="intro" id="intro">
+    <p id="about">i'm Taylor O'Neal. i develop tools and games and tools for games, sometimes with generative ai <b>coding tools</b>. i write the requirements, design the UIs, test every feature, and manually program whatever i need to myself. i put care into what i produce.</p>
+    <button type="button" id="slop" aria-expanded="false" aria-controls="about">it ain't slop <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M8 7v4.4M8 4.3v1.2"/></svg></button>
+  </div>
+  <hr>
+  <section>
+    <div class="txt"><h2>game development</h2><p>my game development work from my senior bachelor's of computer science capstone project.</p></div>
+    <div class="btns"><a class="btn" href="cowboy/"><span class="ic"><img src="img/home/cowboy.webp" width="41" height="31" alt=""></span>capstone cowboy</a></div>
+  </section>
+  <hr>
+  <section class="tools">
+    <div class="txt"><h2>world of warcraft tools</h2><p>tools for aggregating and analyzing information.</p>
+      <div class="pollrow"><a class="poll" id="pollBtn" aria-disabled="true" title="Not open yet">end of season availability poll</a>
+        <button type="button" class="sw" id="pollSw" role="switch" aria-checked="false" aria-label="Poll button on" hidden><i></i><span>off</span></button></div></div>
+    <div class="btns"><a class="btn" href="raids.html"><span class="ic"><img src="img/home/skull.webp" width="34" height="35" alt=""></span>mythic raid progression analysis</a>
+      <div class="btn off" aria-disabled="true" title="Not open yet"><span class="ic"><img src="img/home/talebound.webp" width="33" height="50" alt=""></span>talebound maps</div></div>
+  </section>
+  <hr>
+  <section aria-hidden="true">
+    <div class="txt alien"><h2>☌⏃⋔⟒ ⎅⟒⎐⟒⌰⍜⌿⋔⟒⋏⏁</h2><p>⋔⊬ ☌⏃⋔⟒ ⎅⟒⎐⟒⌰⍜⌿⋔⟒⋏⏁ ⍙⍜⍀☍ ⎎⍀⍜⋔ ⋔⊬ ⌇⟒⋏⟟⍜⍀ ⏚⏃☊⊑⟒⌰⍜⍀⌇ ⍜⎎ ☊⍜⋔⌿⎍⏁⟒⍀ ⌇☊⟟⟒⋏☊⟒</p></div>
+    <div class="btns"><div class="btn off alien" aria-hidden="true"><img src="img/home/glitch-1.webp" width="42" height="27" alt=""><span>☊⏃⌿⌇⏁⍜⋏⟒ ☊⍜⍙⏚⍜⊬</span><b>&gt;</b></div><div class="btn off alien" aria-hidden="true"><img src="img/home/glitch-2.webp" width="42" height="27" alt=""><span>☊⍜⋔⟟⋏☌ ⌇⍜⍜⋏</span><b>&gt;</b></div></div>
+  </section>
+  <hr>
+  <section aria-hidden="true">
+    <div class="txt alien"><h2>⟒⋔⟒⍀☌⟒⋏⏁ ⏃⍀⏁</h2><p>⌿⟟☊⏁⎍⍀⟒⌇ ⏁⊑⏃⏁ ☌⍀⍜⍙ ⏚⊬ ⏁⊑⟒⋔⌇⟒⌰⎐⟒⌇ ⎎⍀⍜⋔ ⏃ ⎎⟒⍙ ⌇⋔⏃⌰⌰ ⍀⎍⌰⟒⌇</p></div>
+    <div class="btns"><div class="btn off alien" aria-hidden="true"><img src="img/home/glitch-2.webp" width="42" height="27" alt=""><span>⏁⍀⟒⟒ ⎅⍀⏃⍙⟟⋏☌⌇</span><b>&gt;</b></div><div class="btn off alien" aria-hidden="true"><img src="img/home/glitch-1.webp" width="42" height="27" alt=""><span>☊⟒⌰⌰⎍⌰⏃⍀ ⏃⎍⏁⍜⋔⏃⏁⏃</span><b>&gt;</b></div></div>
+  </section>
+  <hr>
 </div>
-
 <script src="shared.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-
-document.documentElement.dataset.theme = 'dark';   // dark only: the light theme and its switch were removed (2026-10-31)
-
-// ---- team picker, then the boss list (dim until a team is chosen; bosses without a page stay grey) ----
-const sel = $('team'), list = $('bosses');
-TEAMS.forEach(t => sel.add(new Option(t.name.toLowerCase(), t.id)));   // the home page's labels are all lowercase
-const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-// every boss's nights.json per team: a team with no raid nights uploaded yet gets no links at all (any boss's or the
-// activity nights.json with a night in it = data) and can't be picked in the dropdown
-const hasData = {}, IDX = {};   // IDX[team][boss id] = that boss's nights
-function checkData(id){
-  if (id in hasData) return;
-  hasData[id] = null;   // checking
-  const dirs = ['activity', ...BOSSES.filter(b => b.page).map(b => b.id)];
-  Promise.all(dirs.map(d => fetch(`data/${id}/${TIER}/${d}/nights.json?t=${Date.now()}`, {cache: 'no-store'})
-    .then(r => r.ok ? r.json() : null).then(j => j && j.nights || []).catch(() => [])))
-    .then(async r => { IDX[id] = Object.fromEntries(dirs.map((d, i) => [d, r[i]])); hasData[id] = r.some(n => n.length);
-      await Promise.all(dirs.filter(d => d !== 'activity').map(d => dropFlagged(id, d)));
-      // no data: the team can't be picked in the dropdown either (and a link to it lands on "choose your team")
-      const o = [...sel.options].find(x => x.value === id);
-      if (o && !hasData[id]){ o.disabled = true; o.text = teamById(id).name.toLowerCase() + ' (no data yet)'; }
-      if (sel.value === id) hasData[id] ? useTeam(id, false) : useTeam('', true); });
-}
-// pulls flagged with bad data (a boss page's flag control, groups-flags.json) are left out of the counts here too (Taylor
-// 2026-11-02): each night holding one is loaded and its pulls / kills / best health per difficulty counted again without it
-async function dropFlagged(id, boss){
-  let flags = {};
-  try { const r = await fetch(`data/${id}/${TIER}/${boss}/groups-flags.json?t=${Date.now()}`, {cache: 'no-store'}); if (r.ok) flags = (await r.json()).flags || {}; } catch (e) {}
-  const hidden = isEditor() ? [] : Object.keys(flags); if (!hidden.length) return;   // the editor sees them, like on the boss pages
-  await Promise.all((IDX[id][boss] || []).filter(e => hidden.some(fk => fk.startsWith(e.log + '#'))).map(async e => {
-    try {
-      const r = await fetch(`${e.file}?t=${Date.now()}`, {cache: 'no-store'}); if (!r.ok) return;
-      const D = await r.json(), keep = (D.pulls || []).filter(p => !hidden.includes(flagKey(D, p))), by = {};
-      // same as the uploader's night_entry: the furthest wipe (shared.js pullProgress: phase, then boss health)
-      keep.forEach(p => { const s = (by[p.diff] ||= {pulls: 0, kills: 0, best: null}); s.pulls++; if (p.kill) s.kills++;
-        const g = pullProgress(p); if (!p.kill && (g.phase || g.hp != null) && further(g, s.best == null ? null : {phase: s.phase, hp: s.best})){ s.best = g.hp; s.phase = g.phase; } });
-      e.byDiff = by;
-    } catch (err) {}
-  }));
-}
-// ---- difficulty: picked here, carried to the boss pages in the address; one with no pulls on an open boss can't be picked ----
-const DN = {14: 'Normal', 15: 'Heroic', 16: 'Mythic'}, dseg = $('diffSeg');
-let diff = null;
-const canOpen = b => b.page && (!b.test || SHOW_UNTESTED);
-// one boss's pulls on a difficulty: nights that hold more than one difficulty carry byDiff; older nights are one difficulty each
-function stats(nights, d){
-  let pulls = 0, kills = 0, best = null;   // best = {phase, hp}: the furthest wipe (phase first for bosses with phases)
-  (nights || []).forEach(e => { const s = e.byDiff ? e.byDiff[d] : e.diff === d ? {pulls: e.pulls, kills: e.kill ? 1 : 0, best: e.best} : null;
-    if (!s) return; pulls += s.pulls; kills += s.kills;
-    const g = {phase: s.phase, hp: s.best};
-    if ((g.phase || g.hp != null) && further(g, best)) best = g; });
-  return {pulls, kills, best};
-}
-const teamPulls = (id, d) => BOSSES.filter(canOpen).reduce((a, b) => a + stats(IDX[id][b.id], d).pulls, 0);
-// a team's difficulty: the one already picked (or the address's) if the team has pulls on it, else the newest night's,
-// else the team's usual one
-function pickDiff(id, want){
-  if (want && teamPulls(id, want)) return want;
-  const newest = BOSSES.filter(canOpen).flatMap(b => IDX[id][b.id]).sort((a, b) => String(a.updated).localeCompare(String(b.updated))).pop();
-  return newest && newest.diff || teamById(id).diff;
-}
-function renderDiffs(){
-  const team = teamById(sel.value), ready = team && IDX[team.id];
-  dseg.classList.toggle('locked', !ready);
-  dseg.querySelectorAll('button').forEach(b => { const d = +b.dataset.d, n = ready ? teamPulls(team.id, d) : 0;
-    b.disabled = !n; b.setAttribute('aria-pressed', String(!!ready && d === diff));
-    b.querySelector('span').textContent = ready ? n : ''; b.title = ready && !n ? `No ${DN[d]} pulls yet` : ''; });
-  evenButtons();
-}
-// poll, Cowboy and WoW: one width (Taylor 2026-12-20: "make the buttons even with eachother"), about the switch's. The Cowboy plank
-// is pixel art, so the width is a whole number of game pixels (3 px), and an odd number: its head and text (69 game px to the
-// last lit column) then sit dead centre with whole pixels each side. 85 game px is the least the plank's insides need.
-function evenButtons(){
-  const wrap = document.querySelector('.wrap'), cs = getComputedStyle(wrap);
-  const avail = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const nearestOdd = v => 2 * Math.round((v - 1) / 2) + 1, oddBelow = v => 2 * Math.floor((v - 1) / 2) + 1;
-  const n = Math.max(85, Math.min(nearestOdd(segWidth() / 3), oddBelow(avail / 3)));
-  const plank = document.querySelector('.cowboy');
-  plank.style.width = `${n * 3}px`;
-  plank.style.paddingLeft = `${(n - 69) / 2 * 3}px`;
-  plank.style.paddingRight = '0';
-  document.querySelector('.pollbtn').style.width = `${n * 3}px`;
-  document.querySelector('#bossBox>summary').style.width = `${n * 3}px`;
-}
-addEventListener('resize', evenButtons);
-// the switch sits in the WoW fold, which takes it off the page while shut: measure a hidden copy then
-function segWidth(){
-  if (dseg.offsetWidth) return dseg.getBoundingClientRect().width;
-  const c = dseg.cloneNode(true);
-  c.removeAttribute('id');
-  c.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
-  document.body.appendChild(c);
-  const w = c.getBoundingClientRect().width;
-  c.remove();
-  return w;
-}
-// the Cowboy plank is pixel art: move it onto whole screen pixels (centred, it fell on half pixels and blurred)
-function snapCowboy(){
-  const el = document.querySelector('.cowboywrap');
-  el.style.left = el.style.top = '';   // a layout offset, not translate: Firefox paints a translate unsnapped
-  const r = el.getBoundingClientRect(), d = devicePixelRatio || 1;
-  const dx = Math.round(r.left * d) / d - r.left;
-  el.style.left = `${dx}px`;
-  el.style.top = `${Math.round(r.top * d) / d - r.top}px`;
-  // the poll and WoW buttons and the difficulty switch move across with it, so all their edges line up (same width, same centre)
-  for (const o of [document.querySelector('.pollbtn'), document.querySelector('#bossBox>summary'), dseg]) {
-    o.style.position = 'relative'; o.style.left = `${dx}px`;
-  }
-}
-// again whenever something can move it: a resize, a font arriving late (the plank's width changes with the pixel font: Firefox,
-// first visit), the page's own size changing
-addEventListener('resize', snapCowboy);
-addEventListener('load', snapCowboy);
-if (document.fonts) { document.fonts.ready.then(snapCowboy); document.fonts.addEventListener('loadingdone', snapCowboy); }
-if (window.ResizeObserver) { const ro = new ResizeObserver(() => snapCowboy()); ro.observe(document.querySelector('.cowboy')); ro.observe(document.querySelector('.wrap')); }
-snapCowboy();
-dseg.querySelectorAll('button').forEach(b => b.onclick = () => { diff = +b.dataset.d; keepUrl(); renderDiffs(); renderBosses(); });
-document.fonts && document.fonts.ready.then(renderDiffs);   // the switch's width changes once the font has loaded
-function renderBosses(){
-  const team = teamById(sel.value);
-  if (team) checkData(team.id);
-  const data = team && hasData[team.id] && IDX[team.id];
-  list.classList.toggle('locked', !team);
-  list.innerHTML = BOSSES.map(b => {
-    const s = data && canOpen(b) ? stats(IDX[team.id][b.id], diff) : null;
-    const line = s && s.pulls ? `<span class="ps">${s.pulls} pull${s.pulls === 1 ? '' : 's'} · ${s.kills ? '<span class="k">Killed</span>' : s.best ? `best ${progressText(s.best)}` : 'no kill'}</span>` : '';
-    const inner = `<span class="pic"><img src="img/bosses/${b.id}.webp" alt="" loading="lazy" onerror="this.remove()"></span><span class="nm">${esc(b.name)}${line}</span>`;
-    if (s && (s.pulls || openDiff(diff, b.id, team))) return `<li><a class="boss" href="${bossUrl(b.page, team.id, diff)}">${inner}</a></li>`;
-    const tip = !team ? 'Choose your team first' : !b.page ? 'Not yet supported' : hasData[team.id] === false ? 'No data for this team yet'
-      : !data ? 'Checking for data…' : !canOpen(b) ? 'Needs testing' : `No ${DN[diff]} pulls yet`;   // untested pages stay closed (SHOW_UNTESTED)
-    return `<li><span class="boss${team ? ' off' : ''}" data-tip="${tip}" tabindex="0" aria-disabled="true">${inner}</span></li>`;
-  }).join('');
-}
-// keep the team and difficulty in the address, so Back from a boss page (and a shared link) lands on the same choice
-function keepUrl(){
-  history.replaceState(null, '', sel.value ? '?team=' + encodeURIComponent(sel.value) + (diff ? '&diff=' + diff : '') : location.pathname);
-}
-function useTeam(id, push){
-  sel.value = teamById(id) ? id : '';
-  diff = sel.value && IDX[sel.value] ? pickDiff(sel.value, diff || URL_DIFF || DEFAULT_DIFF) : null;
-  if (push) keepUrl();
-  renderDiffs(); renderBosses();
-}
-sel.onchange = () => useTeam(sel.value, true);
-// the home page opens on AC Mythic, Mythic (Taylor 2026-10-31); with no team picker on the page (2026-12-20) an empty ?team= does too
-const DEFAULT_TEAM = 'ac-mythic', DEFAULT_DIFF = 16;
-const urlTeam = () => new URLSearchParams(location.search).get('team') || DEFAULT_TEAM;
-useTeam(urlTeam(), false);
-TEAMS.forEach(t => checkData(t.id));
-addEventListener('pageshow', () => useTeam(urlTeam(), false));
-
-// the boss list's fold: shut until it's opened once, then remembered either way
-const bossBox = $('bossBox');
-try { bossBox.open = localStorage.getItem('tay-bosses-open') === '1'; } catch (e) {}
-bossBox.addEventListener('toggle', () => { try { localStorage.setItem('tay-bosses-open', bossBox.open ? '1' : '0'); } catch (e) {} });
-
-// touch screens have no hover: a tap on a grey boss shows its tooltip for a moment
-let tipTimer;
-list.addEventListener('click', e => {
-  const b = e.target.closest('.boss[data-tip]'); if (!b) return;
-  list.querySelectorAll('.tip').forEach(x => x.classList.remove('tip'));
-  b.classList.add('tip'); clearTimeout(tipTimer); tipTimer = setTimeout(() => b.classList.remove('tip'), 1600);
-});
+$('slop').onclick = () => { const on = $('intro').classList.toggle('open'); $('slop').setAttribute('aria-expanded', String(on)); };
+// the poll button; its switch shows once this browser holds the admin key (saved on a boss page or the Talebound maps)
+const sw = $('pollSw');
+const drawSw = (on, msg) => { sw.setAttribute('aria-checked', String(on)); sw.querySelector('span').textContent = msg || (on ? 'on' : 'off'); sw.classList.toggle('bad', !!msg); };
+const refreshPoll = () => pollButton().then(on => { drawSw(on); sw.hidden = !isEditor(); });
+sw.onclick = async () => {
+  const want = sw.getAttribute('aria-checked') !== 'true'; sw.disabled = true;
+  let msg = '';
+  try {
+    const r = await fetch('api/poll/open', {method: 'PUT', headers: {'Authorization': 'Bearer ' + adminKey(), 'Content-Type': 'application/json'}, body: JSON.stringify({open: want})});
+    if (!r.ok) msg = r.status === 401 ? 'admin key not accepted' : r.status === 404 ? 'server not updated yet' : `couldn't save (${r.status})`;
+  } catch (e) { msg = "couldn't reach the server"; }
+  sw.disabled = false;
+  const on = await pollButton(); drawSw(on, msg);
+};
+refreshPoll(); setInterval(() => { if (!sw.classList.contains('bad')) refreshPoll(); }, 60000);
 </script>
 </body>
 </html>

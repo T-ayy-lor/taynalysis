@@ -1,135 +1,185 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Talebound maps</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talebound maps – Taynalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
 <style>
-:root{--bg:#121115;--panel:#1b1a20;--panel2:#24222b;--line:#35323e;--text:#ece9f1;--muted:#a49eb0;--accent:#f48cba;--gold:#e9b949;--cyan:#62d0e3;--page:#f0dfb4;color-scheme:dark}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+/* Layout and colors follow the mockups on the "Taynalysis – Home" Tayboard (desktop, admin view, mobile). */
+:root{--bg:#121113;--panel:#19181a;--ink:#ebe8ea;--muted:#a19ba0;--dim:#7a767a;--line:#302d30;--accent:#ec8ab8;--crit:#ff6b5e;--good:#6fd39a;
+  --f-display:"Barlow Semi Condensed","Arial Narrow",sans-serif;--f-body:"Source Sans 3",system-ui,-apple-system,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;scrollbar-width:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font:15.5px/1.4 var(--f-body);height:100vh;min-height:640px;display:flex;flex-direction:column;position:relative;padding:0 max(20px,calc((100vw - 1640px)/2)) 24px}
 button,input{font:inherit;color:inherit}
-button{cursor:pointer;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 11px}
+button{cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-weight:700;padding:0 14px;min-height:32px}
 button:hover{border-color:var(--muted)}
+button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
+button.key{border-color:var(--muted)}
+button.pink{color:var(--accent)}
+a{color:var(--accent);font-weight:700;text-decoration:none}
+a:hover{text-decoration:underline}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
-a{color:var(--accent)}
-header{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px}
-h1{font-size:1.15rem;margin:0}
-#tabs{display:flex;flex-wrap:wrap;gap:6px}
-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:12px;padding:0 16px 14px}
-#mapbox{position:relative;overflow:hidden;border-radius:10px;background:#0b0a0d;border:1px solid var(--line);touch-action:none;cursor:grab;min-width:0;user-select:none;-webkit-user-select:none}
+h1{font:700 73.6px/1 var(--f-display);letter-spacing:.06em;text-transform:uppercase;margin:41px 0 27px;padding-left:.06em;text-align:center}
+h1 a,h1 a:hover{color:inherit;font-weight:700;text-decoration:none}
+h1 .acc{color:var(--accent)}
+#tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 12px;padding-bottom:25px;border-bottom:2px solid var(--ink)}
+#tabs button{height:44px;padding:0 29px;font-size:18px;color:var(--muted);border-radius:10px}
+#tabs button:hover{color:var(--ink)}
+#tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--muted);box-shadow:inset 0 0 0 2px var(--line)}
+#admin{position:absolute;top:60px;right:max(20px,calc((100vw - 1640px)/2));display:flex;gap:8px;align-items:center;z-index:12}
+#admin .quiet{border:0;background:none;color:var(--dim);font-size:16px;padding:0;min-height:28px}
+#admin .quiet:hover{color:var(--ink)}
+#admin .soft{color:var(--muted)}
+#sign{position:absolute;right:0;top:36px;display:flex;gap:10px;background:var(--panel);border:1.5px solid var(--line);border-radius:10px;padding:13px;box-shadow:0 6px 22px #000a}
+#sign button{flex:none;white-space:nowrap}
+#sign input{flex:none;width:240px;height:32px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 12px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;padding-top:21px}
+#stage{position:relative;min-width:0;min-height:0}
+#mapbox{position:absolute;inset:0;overflow:hidden;border-radius:10px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#mapbox::after{content:"";position:absolute;inset:0;border:1.5px solid var(--line);border-radius:10px;pointer-events:none}
 #mapbox.drag{cursor:grabbing}
-.area.sel{border-style:solid;opacity:1}
 #mapbox.adding{cursor:crosshair}
 #map{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
 #pins{position:absolute;inset:0;pointer-events:none}
-.pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;padding:0;width:36px;height:36px;border:0;background:none;filter:drop-shadow(0 1px 3px #000c)}
-.art{display:block;isolation:isolate;position:relative;width:100%;height:100%;border-radius:8px;border:2px solid var(--c);background:#0b0a0d;overflow:hidden}
+.stage{--c:var(--accent)}.puzzle,.extra,.start{--c:var(--ink)}.scroll{--c:var(--muted)}
+.pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;padding:0;width:43px;height:43px;min-height:0;border:0;background:none;border-radius:10px}
+.art{display:block;isolation:isolate;position:relative;width:100%;height:100%;border-radius:10px;border:2.5px solid var(--c);background:var(--bg);overflow:hidden}
 .art img{position:absolute;left:-6%;top:-6%;width:112%;height:112%;pointer-events:none}
-.stage .art{border-radius:50%}
-.num{position:absolute;right:-5px;bottom:-5px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:var(--c);color:#17141c;font-size:11px;font-weight:700;line-height:16px;text-align:center}
-.stage{--c:var(--gold)}.puzzle{--c:var(--accent)}.extra{--c:var(--cyan)}.scroll{--c:var(--page)}.start{--c:#fff}
+.pin.stage,.stage .art{border-radius:50%}
+.num{position:absolute;right:-7px;bottom:-7px;min-width:19px;height:19px;padding:0 3px;border-radius:10px;border:1.5px solid var(--bg);background:var(--c);color:var(--bg);font-size:12.5px;font-weight:700;line-height:16px;text-align:center}
 .pin:hover{z-index:5}
 .pin:hover .art{border-color:#fff}
-.pin.sel{z-index:6}
-.pin.sel .art{border-color:#fff;box-shadow:0 0 0 3px #fff6}
-.pin.dim{opacity:.22}
-.area{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px dashed;pointer-events:none;opacity:.75}
-.area.stage{border-color:var(--gold);background:#e9b94914}
-.area.puzzle{border-color:var(--accent);background:#f48cba14}
-.area.scroll,.area.start{border-color:var(--c);background:#ffffff12}
-.area.extra{border-color:var(--cyan);background:#62d0e314}
-.area.dim{opacity:.12}
+.pin.sel{z-index:6;box-shadow:0 0 0 5px #ebe8ea66}
+.area{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);pointer-events:none;opacity:.8}
+.area.sel{border-style:solid;opacity:1}
 .editing .pin{cursor:move;touch-action:none}
 .adding .pin{pointer-events:none}
-#paths{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
-#paths g{color:var(--gold)}
-#paths g.sel{color:#fff}
-#paths g.dim{opacity:.18}
+#paths{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;color:var(--accent)}
 #paths path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-#paths .under{stroke:#0b0a0dcc;stroke-width:7}
-#paths .line{stroke:currentColor;stroke-width:3}
-#paths .arrows{fill:currentColor;stroke:#0b0a0d;stroke-width:1.5;paint-order:stroke}
+#paths .under{stroke:#121113cc;stroke-width:8}
+#paths .line{stroke:currentColor;stroke-width:3.5}
+#paths .arrows{fill:currentColor;stroke:var(--bg);stroke-width:1.5;paint-order:stroke}
 #paths .hit{stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
 .adding #paths .hit{pointer-events:none}
-.bend{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;padding:0;border:0;background:none;pointer-events:auto;cursor:move;touch-action:none}
-.bend::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#fff;border:2px solid #17141c}
-.bend.mid::before{inset:8px;background:#17141c;border-color:#fff;opacity:.8}
-.bend.on::before{background:var(--accent);inset:5px}
-.pt{position:absolute;transform:translate(-50%,-50%);width:11px;height:11px;border-radius:50%;background:#fff;border:2px solid #17141c}
-#trace{position:absolute;z-index:11;left:50%;bottom:10px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--accent);border-radius:9px;padding:7px 10px;width:max-content;max-width:calc(100% - 20px);display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:center;cursor:auto;text-align:center}
-#trace[hidden]{display:none}
-#trace button{font-size:.87rem;padding:4px 10px}
-#card label.check{display:flex;gap:7px;align-items:center}
-#card label.check input{width:auto;margin:0;accent-color:var(--accent)}
-#zoom{position:absolute;z-index:9;right:10px;top:10px;display:grid;gap:5px}
-#zoom button{width:34px;height:34px;padding:0;font-size:18px;background:var(--panel)}
-#layers{position:absolute;z-index:9;left:10px;top:10px;right:54px;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}
-#layers button{pointer-events:auto;background:var(--panel);font-size:13px;padding:4px 9px}
-#card{position:absolute;z-index:10;left:10px;bottom:10px;width:min(370px,calc(100% - 20px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;cursor:auto;box-shadow:0 4px 18px #0009;user-select:text;-webkit-user-select:text}
-#card.path{position:fixed;left:auto;right:16px;bottom:14px;width:372px}
-#card[hidden]{display:none}
-#card h3{margin:0 26px 2px 0;font-size:1rem}
-#card p{margin:5px 0 0}
-#card .x{position:absolute;right:7px;top:7px;border:0;background:none;padding:2px 8px;font-size:17px}
-#card input:not([type=range]){width:100%;margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
-#card input[type=range]{width:100%;accent-color:var(--accent)}
-#card label{display:block;margin-top:8px}
-#card .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center}
-.muted{color:var(--muted);font-size:.87rem}
-aside{overflow:auto;scrollbar-width:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
-aside::-webkit-scrollbar{display:none}
-aside h2{font-size:1rem;margin:18px 0 6px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-aside h2:first-child{margin-top:0}
-aside h2 span{font-weight:400}
-.item{display:flex;align-items:flex-start;gap:9px;padding:5px 0}
-.item+.item{border-top:1px solid #2a2832}
-.item .go{flex:1;min-width:0;text-align:left;background:none;border:0;padding:1px 0;border-radius:4px}
-.item .go:hover b{text-decoration:underline}
-.item b{font-weight:600}
-.item small{display:block;color:var(--muted);font-size:.83rem}
-.badge{flex:none;position:relative;width:32px;height:32px;margin:2px 4px 2px 0}
-.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-.tools button{font-size:.87rem}
-.item .put{flex:none;font-size:.83rem;padding:3px 8px}
-#admin{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:.87rem}
-#admin input{width:130px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
-#admin button{padding:4px 10px}
-#status{position:absolute;z-index:9;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:.87rem;pointer-events:none}
+.bend{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;min-height:0;padding:0;border:0;background:none;pointer-events:auto;cursor:move;touch-action:none}
+.bend::before{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--ink);border:2px solid var(--bg)}
+.bend.mid::before{inset:7.5px;background:var(--bg);border-color:var(--ink)}
+.bend.on::before{background:var(--accent);inset:4px}
+.pt{position:absolute;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;background:var(--ink);border:2px solid var(--bg)}
+#zoom{position:absolute;z-index:9;right:14px;top:14px;display:grid;gap:6px}
+#zoom button{width:36px;height:36px;padding:0;font-size:21px;line-height:1;display:grid;place-items:center}
+#layers{position:absolute;z-index:9;left:14px;top:14px;right:64px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+#layers button{pointer-events:auto;font-size:15px;padding:0 15px;color:var(--dim)}
+#layers button[aria-pressed=true]{color:var(--ink);border-color:var(--muted)}
+#card{position:absolute;z-index:10;left:14px;bottom:14px;width:min(400px,calc(100% - 28px));background:var(--panel);border:1.5px solid var(--line);border-radius:10px;padding:11px 16px 15px;box-shadow:0 4px 18px #0007}
+#card.right{left:auto;right:14px;bottom:56px}
+#card.top{bottom:auto;top:58px}
+#card.top.right{right:64px;top:14px}
+#card.off{position:fixed;left:auto;right:max(20px,calc((100vw - 1640px)/2));bottom:16px;width:360px}   /* every corner would cover the path: over the list instead */
+#card h3{font:700 20.8px/1.2 var(--f-display);margin:0 26px 1px 0}
+#card .sub{font-size:13px;font-weight:700;color:var(--muted)}
+#card p{margin:3px 0 0;color:var(--muted)}
+#card .x{position:absolute;right:8px;top:6px;border:0;background:none;color:var(--muted);padding:2px 8px;font-size:20px;line-height:1}
+#card .x:hover{color:var(--ink)}
+#card input[type=text]{width:100%;height:32px;margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 12px}
+#card .rad{display:flex;justify-content:space-between;margin-top:8px;color:var(--muted)}
+#card .rad b{color:var(--ink)}
+#card input[type=range]{display:block;width:100%;margin:8px 0 4px;accent-color:var(--accent)}
+#card .checks{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:8px}
+#card .checks label{display:flex;gap:9px;align-items:center;cursor:pointer}
+#card .checks input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btns button{font-size:15px}
+#bar{position:absolute;z-index:11;left:50%;bottom:14px;transform:translateX(-50%);background:var(--panel);border:1.5px solid var(--accent);border-radius:10px;padding:12px 16px;width:max-content;max-width:calc(100% - 28px);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;font-weight:700;text-align:center}
+#status{position:absolute;z-index:9;right:14px;bottom:14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px 12px;font-size:14px;font-weight:700;color:var(--good);pointer-events:none}
 #status:empty{display:none}
-#status.bad{color:#ff8a70}
-#hint{position:absolute;z-index:9;left:50%;top:52px;transform:translateX(-50%);background:var(--accent);color:#17141c;font-weight:600;border-radius:7px;padding:6px 12px;pointer-events:none;width:max-content;max-width:calc(100% - 20px);text-align:center}
-#hint[hidden]{display:none}
-details{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
-summary{cursor:pointer;font-weight:600}
-details li{margin:4px 0}
-@media (max-width:900px),(orientation:portrait){
-  html,body{height:auto}
-  main{display:block;padding:0 10px 14px}
-  header{padding:10px}
-  #mapbox{width:100%;height:clamp(260px,calc((100vw - 20px) / var(--ar,1.5)),75svh);margin-bottom:10px}
-  #trace{position:fixed}
-  #card,#card.path{position:fixed;left:10px;right:10px;bottom:10px;width:auto;max-height:45svh;overflow:auto;scrollbar-width:none;touch-action:pan-y}
-  .pin{width:29px;height:29px}
-  aside{overflow:visible}
+#status.bad{color:var(--crit)}
+aside{overflow:auto;min-width:0;min-height:0;margin-top:-4px}
+aside.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 44px),transparent);mask-image:linear-gradient(#000 calc(100% - 44px),transparent)}
+aside h2{font:700 26px/1.2 var(--f-display);margin:18px 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+aside h2:first-child{margin-top:0}
+aside h2 span{font:700 15px var(--f-body);color:var(--muted)}
+aside p{margin:0;color:var(--muted);line-height:1.42}
+.row{display:flex;align-items:stretch;min-height:52px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.row+.row{margin-top:6px}
+.row.sel,.row:hover{border-color:var(--muted)}
+.row .go{flex:1;min-width:0;display:flex;align-items:stretch;text-align:left;background:none;border:0;padding:0;font-weight:400;border-radius:8px}
+.row .ico{flex:none;width:54px;display:grid;place-items:center;border-right:1px solid var(--line)}
+.row .ico img{display:block;width:41px;height:41px;clip-path:inset(6% round 8px)}   /* the game icons' own frame is cropped off */
+.row.stage .ico img{clip-path:circle(44%)}
+.row .tx{flex:1;min-width:0;align-self:center;padding:3px 6px 4px 11px}
+.row b{display:block;font:700 18px/1.2 var(--f-display)}
+.row small{display:block;font-size:13px;font-weight:700;line-height:1.3;color:var(--muted)}
+.row .no{flex:none;width:44px;display:grid;place-items:center;border-left:1px solid var(--line);font-size:16px;font-weight:700;color:var(--c)}
+.row .put{flex:none;width:66px;padding:0;border:0;border-left:1px solid var(--line);border-radius:0 8px 8px 0;background:none;color:var(--accent);font-size:15px}
+.row .put:hover{background:#ec8ab81a}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;margin-top:8px}
+.two button{font-size:14.5px;min-height:28px;padding:0 6px}
+@media (max-height:960px){
+  h1{font-size:54px;margin:22px 0 16px}
+  #tabs{padding-bottom:16px}
+  #tabs button{height:38px;font-size:17px;padding:0 24px}
+  #admin{top:32px}
+  main{padding-top:16px}
+  body{padding-bottom:16px}
+}
+@media (max-width:1250px){
+  #tabs button{padding:0 16px;font-size:16px}
+  main{grid-template-columns:minmax(0,1fr) 330px;gap:16px}
+}
+/* phones and other narrow screens: one column, no admin (Taylor's rule) */
+@media (max-width:900px),(max-height:500px) and (pointer:coarse){
+  body{height:auto;min-height:0;display:block;padding:0 max(20px,env(safe-area-inset-right,0px)) 36px max(20px,env(safe-area-inset-left,0px))}
+  #admin{display:none}
+  h1{font-size:min(53.8px,13vw);margin:43px 0 20px}
+  #tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:22px}
+  #tabs button{height:36px;font-size:clamp(12px,3.8vw,15.5px);padding:0 4px;border-radius:8px;white-space:nowrap;letter-spacing:-.01em}
+  #tabs button:last-child:nth-child(odd){grid-column:1/-1}
+  main{display:block;padding-top:19px}
+  #mapbox{position:relative;inset:auto;width:100%;height:min(calc((100vw - 40px)/var(--ar,1.53)),80svh);border-radius:8px}
+  #mapbox::after{border-radius:8px}
+  #zoom{display:none}
+  .pin{width:27px;height:27px;border-radius:7px}
+  .art{border-width:2px;border-radius:7px}
+  .num{min-width:14px;height:14px;right:-5px;bottom:-5px;font-size:9.5px;line-height:12px;border-width:1px;padding:0 2px}
+  .pin.sel{box-shadow:0 0 0 4px #ebe8ea66}
+  #paths .under{stroke-width:6}#paths .line{stroke-width:2.5}
+  #layers{position:static;margin-top:12px;gap:8px}
+  #layers button{flex:1 1 auto;min-height:34px;font-size:14.5px;padding:0 8px}
+  #card,#card.right,#card.top,#card.top.right{position:relative;inset:auto;width:100%;margin-top:12px;box-shadow:none;padding:10px 14px 14px}
+  #card h3{font-size:19px}
+  aside{overflow:visible;margin-top:22px}
+  aside h2{font-size:24px;margin:22px 0 7px}
+  aside p{display:none}
+  .row{min-height:60px}
+  .row+.row{margin-top:8px}
+  .row .ico{width:60px}
+  .row .ico img{width:43px;height:43px}
+  .row .no{width:48px}
 }
 </style>
 </head>
 <body>
-<header><h1>Talebound maps</h1><nav id="tabs" aria-label="Tale"></nav><div id="admin"></div></header>
+<h1><a href="/" title="Taynalysis home"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
+<div id="admin"></div>
+<nav id="tabs" aria-label="Tale"></nav>
 <main>
-  <section id="mapbox" aria-label="Map">
-    <img id="map" alt="" draggable="false">
-    <svg id="paths" aria-hidden="true"></svg>
-    <div id="pins"></div>
+  <section id="stage" aria-label="Map">
+    <div id="mapbox">
+      <img id="map" alt="" draggable="false" decoding="sync">
+      <svg id="paths" aria-hidden="true"></svg>
+      <div id="pins"></div>
+      <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit the whole map" title="Fit the whole map"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6V1h5M15 10v5h-5"/></svg></button></div>
+      <div id="status" role="status"></div>
+    </div>
     <div id="layers"></div>
-    <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit the whole map" title="Fit the whole map">⤢</button></div>
-    <div id="hint" hidden></div>
-    <div id="trace" hidden></div>
-    <div id="status" role="status"></div>
     <div id="card" hidden></div>
+    <div id="bar" hidden></div>
   </section>
   <aside id="side"></aside>
 </main>
@@ -142,11 +192,13 @@ const art = o => `<span class="art"><img src="img/pins/${o.pin}.webp" alt="" dra
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const S = Object.assign({ tale: 'darkhaven', off: {} }, load(VIEW, {})), save = () => store(VIEW, S);
+/* No admin on phones: narrow screens only ever get the visitor's page. */
+const PHONE = matchMedia('(max-width:900px),(max-height:500px) and (pointer:coarse)');
 /* PINS = what the admin saved: { "darkhaven/t1": [{ x, y, r?, note?, path?, loop?, both? }, ...] }, r in map tiles (none = an exact pin).
    path = [[x, y], ...]: the route a walking target takes on from its pin; loop = it comes back round to the pin, both = back and forth.
    mode: 'server' = on the site (admin key needed to save); 'local' = opened from this Mac (saves in this browser). */
 let PINS = {}, mode = null, admin = false, edit = false, placing = null, undo = [], status = ['', false];
-let T, view = { k: 1, x: 0, y: 0 }, fitK = 1, sel = null, stage = 0, size = [1, 1], draft = null;
+let T, view = { k: 1, x: 0, y: 0 }, fitK = 1, sel = null, signing = false, size = [1, 1], draft = null;
 let trace = null, bend = null, lines = [];   // trace = the path being drawn { key, i, p, hover }, bend = the chosen point of the selected path
 const box = $('#mapbox'), img = $('#map'), pinsEl = $('#pins'), card = $('#card');
 
@@ -154,11 +206,11 @@ function items() {
   const out = [], one = new Set(T.stages.map(s => s.n)).size === 1, seen = {};
   for (const s of T.stages) {
     const many = T.stages.filter(q => q.n === s.n).length > 1, L = many ? 'ABCDEF'[seen[s.n] = (seen[s.n] ?? -1) + 1] : '';
-    out.push({ ...s, type: 'stage', label: (many && one ? '' : s.n) + L, title: s.goal, sub: `Stage ${s.n}: ${s.name}` });
+    out.push({ ...s, type: 'stage', label: (many && one ? '' : s.n) + L, title: s.goal, sub: s.name });
   }
   T.puzzles.forEach((p, i) => out.push({ ...p, type: 'puzzle', label: i + 1, title: p.name, sub: p.kind }));
   (T.extras || []).forEach((p, i) => out.push({ ...p, type: 'extra', label: i + 1, title: p.name, sub: 'Watcher eye' }));
-  if (T.pages) out.push({ id: 'scroll', type: 'scroll', pin: T.scrollPin, label: '', title: 'Scroll spots', sub: T.pageName });
+  if (T.pages) out.push({ id: 'scroll', type: 'scroll', pin: T.scrollPin, label: '', title: 'Scroll spot', sub: T.pageName });
   out.push({ id: 'start', type: 'start', pin: 'start', label: '', title: 'Start', sub: 'Where you arrive' });
   for (const o of out) {
     o.key = `${T.id}/${o.id}`; o.spots = PINS[o.key] || [];
@@ -184,16 +236,16 @@ function setPins(key, list, noUndo) {
   if (!noUndo) undo.push([key, PINS[key] ? structuredClone(PINS[key]) : null]);
   if (list) PINS[key] = list; else delete PINS[key];
   draw();
-  if (mode === 'local') { say(...(store(LOCAL_PINS, PINS) ? ['Saved only in this browser, not on the site'] : ['This browser blocked saving', true])); return queue; }
-  say('Saving…');
+  if (mode === 'local') { say(...(store(LOCAL_PINS, PINS) ? ['saved only in this browser, not on the site'] : ['this browser blocked saving', true])); return queue; }
+  say('saving…');
   return queue = queue.then(async () => {
     let why;
     try {
       const r = await fetch('/api/talebound', { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ key, pins: list }) });
-      if (r.ok) { say('Saved'); return; }
+      if (r.ok) { say('saved'); return; }
       why = r.status === 401 ? 'admin key not accepted' : r.status === 404 || (r.status === 400 && list && list.some(p => p.path)) ? 'the server needs its update first' : `error ${r.status}`;
     } catch { why = "can't reach the server"; }
-    await readPins(); undo = []; draw(); say(`Not saved: ${why}`, true);
+    await readPins(); undo = []; draw(); say(`not saved: ${why}`, true);
   });
 }
 const change = (key, i, f) => { const list = structuredClone(item(key).spots); f(list, i); return setPins(key, list); };
@@ -265,24 +317,17 @@ function startTrace(key, i) {
   delete p.r; delete p.loop; p.path = p.path || [];
   if (placing) setPlacing(null);
   trace = { key, i, p }; bend = null; S.off.stage = false; box.classList.add('adding');
-  if (box.getBoundingClientRect().top < -40) box.scrollIntoView();
-  say(''); draw(); drawTrace();
+  say(''); draw(); drawBar();
 }
-function drawTrace() {
-  const e = $('#trace'); e.hidden = !trace; if (!trace) return;
-  const n = trace.p.path.length;
-  e.innerHTML = `<span>${n >= MAX_PATH ? 'That is the most points a path can have' : n < 2 ? 'Click along the route, bend by bend' : 'Keep clicking, or click the pin to close the loop'}</span><button id="tdone"${n ? '' : ' disabled'}>Finish</button><button id="tback"${n ? '' : ' disabled'}>Undo point</button><button id="tstop">Cancel</button>`;
-  $('#tdone').onclick = () => endTrace(true); $('#tback').onclick = undoPoint; $('#tstop').onclick = () => endTrace(false);
-}
-function undoPoint() { if (trace && trace.p.path.length) { trace.p.path.pop(); drawPins(); drawTrace(); } }
+function undoPoint() { if (trace && trace.p.path.length) { trace.p.path.pop(); drawPins(); drawBar(); } }
 function tracePoint(e) {
   const at = local(e), [px, py] = toPx(trace.p.x, trace.p.y), path = trace.p.path; trace.hover = null;
   if (path.length > 1 && Math.hypot(px * view.k + view.x - at[0], py * view.k + view.y - at[1]) < 20) { trace.p.loop = true; return endTrace(true); }
   if (path.length < MAX_PATH) path.push(toWorld(...at));
-  drawPins(); drawTrace();
+  drawPins(); drawBar();
 }
 function endTrace(keep) {
-  if (!trace) return; const { key, i, p } = trace; trace = null; box.classList.remove('adding'); $('#trace').hidden = true; sel = { key, i };
+  if (!trace) return; const { key, i, p } = trace; trace = null; box.classList.remove('adding'); $('#bar').hidden = true; sel = { key, i };
   if (keep && p.path.length) change(key, i, l => l[i] = p); else draw();
 }
 
@@ -309,13 +354,13 @@ function drawPins() {
   pinsEl.textContent = ''; $('#paths').textContent = ''; lines = [];
   const list = items().filter(o => !S.off[o.type]), areas = [], pins = []; let picked = null;
   for (const o of list) o.spots.forEach((p, i) => {
-    const on = isSel(o, i), cls = ` ${o.type}${on ? ' sel' : ''}${stage && !on && !(o.type === 'stage' && o.n === stage) ? ' dim' : ''}`;
+    const on = isSel(o, i), cls = ` ${o.type}${on ? ' sel' : ''}`;
     const mine = trace && trace.key === o.key && trace.i === i; let line = null;
     if (mine) p = trace.p;
     if (p.path && p.path.length || mine && trace.hover) line = addLine(p, mine ? 'sel' : cls.trim(), o.title, () => pick(o.key, i), mine && trace.hover);
     if (edit && !trace && !placing && line && sel && sel.key === o.key && (sel.i ?? 0) === i) picked = [o, i, line];
     const a = document.createElement('div'); a.className = 'area' + cls; a._p = p; a._area = true; a.hidden = !p.r; if (p.r) areas.push(a);
-    const b = document.createElement('button'), title = o.type === 'scroll' ? p.note || 'Scroll spot' : o.title;
+    const b = document.createElement('button'), title = (o.type === 'scroll' && p.note) || o.title;
     b.className = 'pin' + cls; b.innerHTML = art(o); b.title = title; b.setAttribute('aria-label', `${title}, ${o.sub}`); b._p = p; b._line = line;
     b.onclick = () => { if (b._dragged) { b._dragged = false; return; } pick(o.key, i); };
     b.onpointerdown = e => { if (edit && !placing && !trace) dragPin(e, b, a, o, i); };
@@ -338,43 +383,51 @@ function dragPin(e, b, a, o, i) {
   b.onpointerup = () => end(true); b.onpointercancel = () => end(false);
 }
 function pick(key, i, center) {
-  sel = { key, i }; bend = null; const o = item(key), p = o.spots[i || 0];
+  sel = { key, i }; bend = null; signing = false; const o = item(key), p = o.spots[i || 0];
   if (center && p) {
     if (S.off[o.type]) { S.off[o.type] = false; save(); drawLayers(); }
     view.k = Math.max(view.k, fitK * 2); const [x, y] = toPx(p.x, p.y);
-    view.x = box.clientWidth / 2 - x * view.k; view.y = box.clientHeight * .4 - y * view.k;
+    view.x = box.clientWidth / 2 - x * view.k; view.y = box.clientHeight * (PHONE.matches ? .5 : .4) - y * view.k;
     const r = box.getBoundingClientRect(); if (r.top < 0 || r.top > innerHeight * .5) box.scrollIntoView({ block: 'start' });
   }
-  drawPins(); drawCard();
+  drawPins(); drawCard(); markRow();
 }
 function setPlacing(key) {
   if (trace) endTrace(true);
-  placing = key; draft = null; if (key) sel = null; box.classList.toggle('adding', !!key);
-  const h = $('#hint'); h.hidden = !key; if (key) { h.textContent = 'Click for a pin, or press and drag for a circle'; S.off[item(key).type] = false; if (box.getBoundingClientRect().top < -40) box.scrollIntoView(); }
-  draw();
+  placing = key; draft = null; if (key) { sel = null; say(''); S.off[item(key).type] = false; } box.classList.toggle('adding', !!key);
+  draw(); drawBar();
+}
+/* The bar over the map while a pin is being placed or a path drawn. */
+function drawBar() {
+  const e = $('#bar'); e.hidden = !trace && !placing; if (e.hidden) return;
+  if (placing) { e.innerHTML = '<span>click for a pin, or drag for a circle</span><button id="tstop">cancel</button>'; $('#tstop').onclick = () => setPlacing(null); return; }
+  const n = trace.p.path.length;
+  e.innerHTML = `<span>${n >= MAX_PATH ? 'that is the most points a path can have' : n < 2 ? 'click along the route, bend by bend' : 'keep clicking, or click the pin to close the loop'}</span><button id="tdone" class="key"${n ? '' : ' disabled'}>finish</button><button id="tback"${n ? '' : ' disabled'}>undo point</button><button id="tstop">cancel</button>`;
+  $('#tdone').onclick = () => endTrace(true); $('#tback').onclick = undoPoint; $('#tstop').onclick = () => endTrace(false);
 }
 
 /* ---- panels ---- */
 function drawCard() {
   const o = sel && item(sel.key), i = sel && (sel.i ?? 0), p = o && o.spots[i];
-  card.hidden = !o || !!placing || !!trace; card.classList.toggle('path', !!(edit && p && p.path)); if (card.hidden) return;   // editing a path: the box moves off the map
-  const scroll = o.type === 'scroll', yd = p && Math.round((p.r || 0) * YD), path = p && p.path;
-  card.innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(scroll ? p.note || 'Scroll spot' : o.title)}</h3><div class="muted">${esc(o.sub)}</div>` +
-    (o.how ? `<p>${esc(o.how)}</p>` : '') + (p && p.r ? '<p class="muted">Somewhere in this circle</p>' : '') + (path ? `<p class="muted">${p.loop ? 'Walks this loop' : 'Walks this path'}${p.both ? ', back and forth' : ''}</p>` : '') + (o.video ? `<p><a href="${esc(o.video)}" target="_blank" rel="noopener">Watch the route</a></p>` : '') +
-    (edit && p ? (path ? '' : `<label class="muted">Radius: <span id="yd">${yd ? yd + ' yd' : 'exact pin'}</span><input type="range" id="rad" min="0" max="150" value="${yd}"></label>`) +
-      (scroll ? '<input id="note" maxlength="120" placeholder="Note, e.g. on the hut roof" aria-label="Note">' : '') +
-      (path ? `<p class="muted">Drag a white dot to move it, or a small dark dot to add a bend.</p><label class="check"><input type="checkbox" id="both"${p.both ? ' checked' : ''}>Walks back and forth</label>` +
-        (path.length > 1 ? `<label class="check"><input type="checkbox" id="loop"${p.loop ? ' checked' : ''}>Loops back to the pin</label>` : '') : '') +
-      `<div class="row">${o.type !== 'stage' ? '' : !path ? '<button id="tstart">Draw path</button>' : `${bend != null && path[bend] ? '<button id="unbend">Remove this dot</button>' : ''}${p.loop ? '' : '<button id="tstart">Continue path</button>'}<button id="unpath">Remove path</button>`}<button id="del">${path ? 'Remove pin and path' : 'Remove'}</button></div>` : '');
-  card.querySelector('.x').onclick = () => { sel = null; bend = null; drawPins(); drawCard(); };
+  card.hidden = !o || !!placing || !!trace; if (card.hidden) return;
+  const scroll = o.type === 'scroll', yd = p && Math.round((p.r || 0) * YD), path = p && p.path, more = o.type === 'stage' ? '<button id="more">add another pin</button>' : '';
+  card.innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc((scroll && p && p.note) || o.title)}</h3>${o.sub ? `<div class="sub">${esc(o.sub)}</div>` : ''}` +
+    (edit && p ? (path ? `<p>drag a white dot to move it, a dark one to add a bend</p><div class="checks">${path.length > 1 ? `<label><input type="checkbox" id="loop"${p.loop ? ' checked' : ''}>loops back to the pin</label>` : ''}<label><input type="checkbox" id="both"${p.both ? ' checked' : ''}>walks back and forth</label></div>`
+        : `<label><span class="rad"><span>radius</span><b id="yd">${yd ? yd + ' yd' : 'exact pin'}</b></span><input type="range" id="rad" min="0" max="150" value="${yd}"></label>`) +
+      (scroll ? '<input type="text" id="note" maxlength="120" placeholder="note, e.g. on the hut roof" aria-label="Note">' : '') +
+      `<div class="btns">${o.type !== 'stage' ? '' : !path ? '<button id="tstart" class="pink">draw path</button>' : `${bend != null && path[bend] ? '<button id="unbend">remove this dot</button>' : ''}${p.loop ? '' : '<button id="tstart">continue path</button>'}<button id="unpath">remove path</button>`}${more}<button id="del">${path ? 'remove pin and path' : 'remove'}</button></div>`
+    : (o.how ? `<p>${esc(o.how)}</p>` : '') + (path ? `<p>Walks this ${p.loop ? 'loop' : 'path'}${p.both ? ', back and forth' : ''}.</p>` : '') + (p && p.r ? '<p>Somewhere in this circle.</p>' : '') + (o.video ? `<a href="${esc(o.video)}" target="_blank" rel="noopener">watch the route</a>` : ''));
+  cardCorner(p);
+  card.querySelector('.x').onclick = () => { sel = null; bend = null; drawPins(); drawCard(); markRow(); };
   if (!edit || !p) return;
   const on = (id, f) => { const e = card.querySelector(id); if (e) e.onclick = f; };
-  on('#del', () => { const l = o.spots.filter((_, j) => j !== i); sel = null; setPins(o.key, l.length ? l : null); });
   const noPath = q => { delete q.path; delete q.loop; delete q.both; };
+  on('#more', () => setPlacing(o.key));
   on('#tstart', () => startTrace(o.key, i));
   on('#unpath', () => { bend = null; change(o.key, i, l => noPath(l[i])); });
   on('#unbend', () => { const j = bend; bend = null; change(o.key, i, l => { l[i].path.splice(j, 1); if (l[i].path.length < 2) delete l[i].loop; if (!l[i].path.length) noPath(l[i]); }); });
   for (const f of ['both', 'loop']) on('#' + f, e => { const v = e.target.checked; change(o.key, i, l => { if (v) l[i][f] = true; else delete l[i][f]; }); });
+  on('#del', () => { const l = o.spots.filter((_, j) => j !== i); sel = null; bend = null; setPins(o.key, l.length ? l : null); });
   const rad = card.querySelector('#rad'), setR = q => { const v = +rad.value; if (v) q.r = round(v / YD); else delete q.r; };
   if (rad) rad.oninput = () => { $('#yd').textContent = +rad.value ? rad.value + ' yd' : 'exact pin';
     for (const e of pinsEl.querySelectorAll('.sel')) { e._p = { ...e._p }; setR(e._p); }
@@ -383,36 +436,44 @@ function drawCard() {
   const n = card.querySelector('#note');
   if (n) { n.value = p.note || ''; n.onchange = () => change(o.key, i, l => { const v = n.value.replace(/[<>]/g, '').trim(); if (v) l[i].note = v; else delete l[i].note; }); }
 }
-function drawLayers() {
-  const names = { stage: 'Targets', puzzle: 'Puzzles', extra: 'Watcher eyes', scroll: 'Scroll spots', start: 'Start' }, L = items();
-  $('#layers').innerHTML = Object.keys(names).filter(t => L.some(o => o.type === t && o.spots.length)).map(t => `<button data-t="${t}" aria-pressed="${!S.off[t]}">${names[t]}</button>`).join('');
-  for (const b of $('#layers').children) b.onclick = () => { S.off[b.dataset.t] = !S.off[b.dataset.t]; save(); drawLayers(); drawPins(); };
+/* The box sits in the corner where it covers least of the chosen pin and its path. */
+function cardCorner(p) {
+  card.className = ''; if (PHONE.matches || !p) return;
+  const l = lines.find(l => l.p === p || (l.p.x === p.x && l.p.y === p.y)), pts = (l ? l.pts : [toPx(p.x, p.y)]).map(([x, y]) => [x * view.k + view.x, y * view.k + view.y]);
+  let best = null, least = Infinity;
+  for (const c of ['', 'right', 'top', 'top right']) {
+    card.className = c; const x = card.offsetLeft - 24, y = card.offsetTop - 24, X = x + card.offsetWidth + 48, Y = y + card.offsetHeight + 48;
+    const hit = pts.filter(q => q[0] > x && q[0] < X && q[1] > y && q[1] < Y).length; if (hit < least) { least = hit; best = c; }
+  }
+  card.className = edit && p.path && least ? 'off' : best;
 }
-const putBtn = (o, text) => edit ? `<button class="put" data-put="${o.key}" aria-pressed="${placing === o.key}">${placing === o.key ? 'Cancel' : text}</button>` : '';
-const row = o => `<div class="item"><span class="badge ${o.type}">${art(o)}</span><button class="go" data-go="${o.key}"><b>${esc(o.title)}</b><small>${esc(o.sub)}${o.spots.length > 1 ? ` · ${o.spots.length} spots` : ''}</small></button>${!o.spots.length ? putBtn(o, 'Place') : o.type === 'stage' ? putBtn(o, '+ Another') : ''}</div>`;
+function drawLayers() {
+  const names = { stage: 'targets', puzzle: 'puzzles', extra: 'watcher eyes', scroll: 'scroll spots', start: 'start' }, L = items(), e = $('#layers');
+  e.innerHTML = Object.keys(names).filter(t => L.some(o => o.type === t && o.spots.length)).map(t => `<button data-t="${t}" aria-pressed="${!S.off[t]}">${names[t]}</button>`).join('');
+  e.hidden = !e.children.length;
+  for (const b of e.children) b.onclick = () => { S.off[b.dataset.t] = !S.off[b.dataset.t]; save(); drawLayers(); drawPins(); };
+}
+const row = o => `<div class="row ${o.type}" data-row="${o.key}"><button class="go" data-go="${o.key}"><span class="ico"><img src="img/pins/${o.pin}.webp" alt=""></span><span class="tx"><b>${esc(o.title)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>` +
+  (edit && !o.spots.length ? `<button class="put" data-put="${o.key}">${placing === o.key ? 'cancel' : 'place'}</button>` : `<span class="no">${o.label}</span>`) + '</div>';
+function markRow() { for (const e of document.querySelectorAll('.row')) e.classList.toggle('sel', !!sel && sel.key === e.dataset.row); }
+function sideFade() { const e = $('#side'); e.classList.toggle('more', !PHONE.matches && e.scrollHeight - e.scrollTop - e.clientHeight > 6); }
 function drawSide() {
-  const L = items(), of = t => L.filter(o => o.type === t), st = of('stage'), pz = of('puzzle'), ex = of('extra'), sc = of('scroll')[0];
-  const nums = [...new Set(st.map(s => s.n))], side = $('#side'), top = side.scrollTop;
-  side.innerHTML = '<h2>Stage targets</h2>' +
-    (nums.length > 1 && st.some(s => s.spots.length) ? `<div class="tools" style="margin:0 0 6px">${[0, ...nums].map(n => `<button data-st="${n}" aria-pressed="${stage === n}">${n ? 'Stage ' + n : 'All'}</button>`).join('')}</div>` : '') + st.map(row).join('') +
-    (pz.length ? `<h2>Puzzles</h2>${pz.map(row).join('')}<p class="muted">Open the chest after each board, or it doesn't count.</p>` : '') +
-    (ex.length ? `<h2>Watcher eyes</h2>${ex.map(row).join('')}` : '') +
-    (sc ? `<h2>Story scrolls <span class="muted">${T.pages} pages</span></h2><p class="muted">Look for a ${esc(T.pageName)} (${esc(T.achievement)}). Which ones appear changes every run. ${esc(T.sweep)}</p>` +
-      sc.spots.map((p, i) => `<div class="item"><span class="badge scroll">${art(sc)}</span><button class="go" data-go="${sc.key}" data-i="${i}"><b>${esc(p.note || 'Scroll spot')}</b></button></div>`).join('') + (edit ? `<div class="tools">${putBtn(sc, 'Add a scroll spot')}</div>` : '') : '') +
-    (edit || of('start')[0].spots.length ? `<h2>Start</h2>${of('start').map(row).join('')}` : '') +
-    (edit ? '<details><summary>Copy or load all pins</summary><div class="tools"><button id="copy">Copy all pins</button><button id="paste">Load copied pins</button></div></details>' : '');
-  side.scrollTop = top;
+  const L = items(), of = t => L.filter(o => o.type === t), pz = of('puzzle'), ex = of('extra'), sc = of('scroll')[0], start = of('start')[0], side = $('#side'), top = side.scrollTop;
+  const put = (o, text) => `<button class="pink" data-put="${o.key}">${placing === o.key ? 'cancel' : text}</button>`;
+  side.innerHTML = '<h2>stage targets</h2>' + of('stage').map(row).join('') + (pz.length ? `<h2>puzzles</h2>${pz.map(row).join('')}` : '') + (ex.length ? `<h2>watcher eyes</h2>${ex.map(row).join('')}` : '') +
+    (sc ? `<h2>story scrolls <span>${T.pages} pages</span></h2><p>Look for a ${esc(T.pageName)} (${esc(T.achievement)}). ${esc(T.sweep)}</p>` : '') +
+    (edit ? `<div class="two"${sc ? '' : ' style="margin-top:20px"'}>${sc ? put(sc, 'add a scroll spot') : ''}${start.spots.length ? '' : put(start, 'place the start')}<button id="copy">copy all pins</button><button id="paste">load copied pins</button></div>` : '');
+  side.scrollTop = top; markRow(); sideFade();
   side.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (trace) endTrace(true); if (placing) setPlacing(null); const i = b.dataset.i; pick(b.dataset.go, i == null ? (item(b.dataset.go).spots.length > 1 ? null : 0) : +i, true); });
-  side.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { stage = +b.dataset.st; drawSide(); drawPins(); });
   side.querySelectorAll('[data-put]').forEach(b => b.onclick = () => setPlacing(placing === b.dataset.put ? null : b.dataset.put));
   if (edit) {
-    $('#copy').onclick = async () => { const t = JSON.stringify({ talebound: 2, pins: PINS }); try { await navigator.clipboard.writeText(t); say('Copied'); } catch { prompt('Copy this:', t); } };
-    $('#paste').onclick = () => { const t = prompt('Paste the copied pins here:'); if (t) loadCopy(t); };
+    $('#copy').onclick = async () => { const t = JSON.stringify({ talebound: 2, pins: PINS }); try { await navigator.clipboard.writeText(t); say('copied'); } catch { prompt('copy this:', t); } };
+    $('#paste').onclick = () => { const t = prompt('paste the copied pins here:'); if (t) loadCopy(t); };
   }
 }
 function loadCopy(text) {
   let d; try { d = JSON.parse(text); } catch {}
-  if (!d || d.talebound !== 2 || !d.pins || typeof d.pins !== 'object') { say("That isn't a copy of the pins", true); return 0; }
+  if (!d || d.talebound !== 2 || !d.pins || typeof d.pins !== 'object') { say("that isn't a copy of the pins", true); return 0; }
   const known = new Set(TALES.flatMap(t => [...t.stages, ...t.puzzles, ...(t.extras || []), { id: 'start' }, ...(t.pages ? [{ id: 'scroll' }] : [])].map(o => `${t.id}/${o.id}`)));
   const good = p => p && Number.isFinite(p.x) && Number.isFinite(p.y);
   const goodPath = l => Array.isArray(l) && l.length > 0 && l.length <= MAX_PATH && l.every(c => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite));
@@ -424,39 +485,43 @@ function loadCopy(text) {
 }
 function drawAdmin(bad) {
   if (bad) say(bad, true);
-  const a = $('#admin'), ed = `<button id="edit" aria-pressed="${edit}">${edit ? 'Done editing' : 'Edit pins'}</button>${edit ? `<button id="undo"${undo.length || trace ? '' : ' disabled'}>Undo</button>` : ''}`;
-  a.innerHTML = mode === null ? '' : admin ? ed + (mode === 'server' ? '<button id="out">Sign out</button>' : '') :
-    `<label for="key">Admin key:</label><input type="password" id="key" autocomplete="current-password"><button id="in">Sign in</button>`;
+  const a = $('#admin'), typed = $('#key') ? $('#key').value : '', focus = document.activeElement === $('#key');
+  a.innerHTML = mode === null ? '' : !admin ? `<button id="adm" class="quiet" aria-expanded="${signing}">admin</button>${signing ? '<div id="sign"><input type="password" id="key" placeholder="admin key" aria-label="Admin key" autocomplete="current-password"><button id="in" class="key">sign in</button></div>' : ''}`
+    : `<button id="edit" class="${edit ? 'key' : ''}">${edit ? 'done editing' : 'edit pins'}</button>${edit ? `<button id="undo"${undo.length || trace ? '' : ' disabled'}>undo</button>` : ''}${mode === 'server' ? '<button id="out" class="soft">sign out</button>' : ''}`;
+  if (typed && $('#key')) $('#key').value = typed; if (focus && $('#key')) $('#key').focus();
   const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
-  on('#edit', () => { if (trace) endTrace(true); bend = null; edit = !edit; say(''); box.classList.toggle('editing', edit); if (placing) setPlacing(null); else draw(); });
+  on('#adm', () => { signing = !signing; say(''); drawAdmin(); if (signing) $('#key').focus(); });
+  on('#edit', () => setEdit(!edit));
   on('#undo', () => { if (trace) return undoPoint(); bend = null; const u = undo.pop(); if (u) { sel = null; setPins(u[0], u[1], true); } });
   on('#out', () => { try { localStorage.removeItem(KEYNAME); } catch {} location.reload(); });
   const go = async () => { const k = $('#key').value.trim(); if (!k) return;
     try { const r = await fetch('/api/editor-check', { headers: { 'Authorization': 'Bearer ' + k }, cache: 'no-store' }); if (!r.ok) return drawAdmin('not accepted'); } catch { return drawAdmin("can't reach the server"); }
-    try { localStorage.setItem(KEYNAME, k); } catch { return drawAdmin('your browser blocked saving it'); } admin = true; say(''); drawAdmin(); };
+    try { localStorage.setItem(KEYNAME, k); } catch { return drawAdmin('your browser blocked saving it'); } admin = true; signing = false; say(''); drawAdmin(); };
   on('#in', go); if ($('#key')) $('#key').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
+function setEdit(v) { if (trace) endTrace(true); bend = null; edit = v; say(''); box.classList.toggle('editing', edit); if (placing) setPlacing(null); else draw(); }
 function draw() { drawAdmin(); drawLayers(); drawSide(); drawPins(); drawCard(); }
 function open(id) {
   if (trace) endTrace(true);
   bend = null; $('#paths').textContent = ''; lines = [];
-  T = TALES.find(t => t.id === id) || TALES[0]; S.tale = T.id; save(); sel = null; stage = 0; placing = draft = null; box.classList.remove('adding'); $('#hint').hidden = true;
+  T = TALES.find(t => t.id === id) || TALES[0]; S.tale = T.id; save(); sel = null; placing = draft = null; box.classList.remove('adding'); drawBar();
   $('#tabs').innerHTML = TALES.map(t => `<button data-id="${t.id}" aria-pressed="${t === T}">${esc(t.name)}</button>`).join('');
   for (const b of $('#tabs').children) b.onclick = () => { location.hash = b.dataset.id; };
-  pinsEl.textContent = ''; const t = T;
-  img.onload = () => { if (t !== T) return; size = [img.naturalWidth, img.naturalHeight]; box.style.setProperty('--ar', size[0] / size[1]); fit(); draw(); };
-  img.alt = `Map of ${T.name}`; img.src = T.img; $('#side').scrollTop = 0; drawLayers(); drawSide(); drawCard();
+  pinsEl.textContent = ''; const t = T, same = img.getAttribute('src') === T.img && img.complete && img.naturalWidth;
+  const show = () => { if (t !== T) return; size = [img.naturalWidth, img.naturalHeight]; $('#stage').style.setProperty('--ar', size[0] / size[1]); fit(); draw(); };
+  img.alt = `Map of ${T.name}`; img.onload = show; if (same) show(); else img.src = T.img;   // never load the map that's already there: Safari could leave it blank
+  $('#side').scrollTop = 0; drawLayers(); drawSide(); drawCard();
 }
 /* ---- drag, pinch, wheel, placing ---- */
 const P = new Map(); let down = null;
 box.addEventListener('pointerdown', e => {
-  if (e.target.closest('#card,#zoom,#layers,#trace')) return;
+  if (e.target.closest('#zoom')) return;
   P.set(e.pointerId, [e.clientX, e.clientY]);
   if (P.size === 1) { down = { x: e.clientX, y: e.clientY, moved: false }; if (placing) { const [x, y] = toWorld(...local(e)); draft = { x, y }; drawPins(); } }
   else if (draft) { draft = null; drawPins(); }   // a second finger = pinch, not a circle
 });
 addEventListener('pointermove', e => {
-  if (trace && !P.size && e.pointerType === 'mouse') { trace.hover = trace.p.path.length < MAX_PATH && box.contains(e.target) && !e.target.closest('#trace,#zoom,#layers') ? toWorld(...local(e)) : null; drawPins(); }
+  if (trace && !P.size && e.pointerType === 'mouse') { trace.hover = trace.p.path.length < MAX_PATH && box.contains(e.target) && !e.target.closest('#zoom') ? toWorld(...local(e)) : null; drawPins(); }
   if (!P.has(e.pointerId)) return;
   const old = P.get(e.pointerId), now = [e.clientX, e.clientY], r = box.getBoundingClientRect();
   if (P.size === 1) {
@@ -472,6 +537,7 @@ addEventListener('pointermove', e => {
 });
 const up = e => {
   if (!P.delete(e.pointerId)) return;
+  if (!P.size && down.moved && !card.hidden) { const o = sel && item(sel.key); cardCorner(o && o.spots[sel.i ?? 0]); }
   if (P.size) { down = { x: [...P.values()][0][0], y: [...P.values()][0][1], moved: true }; return; }
   box.classList.remove('drag');
   if (trace) { if (e.type === 'pointerup' && !down.moved) tracePoint(e); return; }
@@ -482,11 +548,14 @@ const up = e => {
 };
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 addEventListener('keydown', e => { if (e.key === 'Escape' && placing) setPlacing(null);
+  if (e.key === 'Escape' && signing) { signing = false; drawAdmin(); $('#adm').focus(); }
   if (!trace || e.target.tagName === 'INPUT') return;
   if (e.key === 'Escape') endTrace(false); else if (e.key === 'Backspace') { e.preventDefault(); undoPoint(); } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') endTrace(true); });
-box.addEventListener('wheel', e => { if (e.target.closest('#card')) return; e.preventDefault(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 16 : 1))) * .006), ...local(e)); }, { passive: false });
+box.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 16 : 1))) * .006), ...local(e)); }, { passive: false });
 $('#zin').onclick = () => zoom(1.5); $('#zout').onclick = () => zoom(1 / 1.5); $('#zfit').onclick = fit;
 new ResizeObserver(() => { if (!img.naturalWidth) return; const was = view.k <= fitK * 1.01; fitScale(); if (was || view.k < fitK) view.k = fitK; place(); }).observe(box);
+$('#side').addEventListener('scroll', sideFade, { passive: true }); addEventListener('resize', sideFade);
+PHONE.addEventListener('change', () => { if (PHONE.matches && edit) setEdit(false); else if (!card.hidden) drawCard(); });
 addEventListener('hashchange', () => open(location.hash.slice(1)));
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && mode === 'server' && !edit) { await readPins(); draw(); } });
 open(location.hash.slice(1) || S.tale);

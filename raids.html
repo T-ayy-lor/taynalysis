@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Raid progression · Taynalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Noto+Sans+Math&family=Noto+Sans+Symbols:wght@400;700&family=Noto+Sans+Symbols+2&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400;1,700&display=swap">
+<link rel="stylesheet" href="home.css">
+<style>
+.wrap{padding-top:45px}
+.top .poll{padding:0 8px}
+.top{display:grid;grid-template-columns:232px 1fr 232px;align-items:center;height:72px;margin-top:23px}
+.logos{display:flex;align-items:center;justify-content:center;gap:24px}
+.logos img{display:block}
+.logos .off{opacity:.4;cursor:not-allowed}
+.nights{position:relative}
+.nights .poll{opacity:1;cursor:default;color:var(--ink);gap:5px}
+.nights .poll b{color:var(--accent)}
+.week{position:absolute;left:0;right:0;bottom:calc(100% + 5px);text-align:center;font:700 16px/1 var(--f-body);color:var(--muted)}
+.week b{color:var(--accent)}
+.top+hr{margin-top:34px}
+.bh,.row{display:grid;grid-template-columns:minmax(0,1fr) 100px 100px 100px}
+.bh{align-items:end;padding:24px 0 6px}
+.bh span{text-align:center;font:700 15px/1.4 var(--f-body);color:var(--muted)}
+.bosses{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.row{position:relative;height:66px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden;transition:border-color .15s}
+.row:has(a):hover{border-color:var(--accent)}
+.main{display:grid;grid-template-columns:128px 1fr;align-items:center;min-width:0;font:700 20.8px/1.15 var(--f-display)}
+.main::after{content:"";position:absolute;inset:0}   /* the whole row opens the boss */
+.main:hover .nm{color:var(--accent)}
+.main:focus-visible{outline:0}.main:focus-visible::after{outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
+.pic{height:64px;border-right:1px solid var(--line);background:#262426;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pic img{display:block;width:126px;height:63px;object-fit:contain}
+.nm{padding:0 14px 0 15px}
+.d{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1px solid var(--line);font:700 13px/1.35 var(--f-body);text-align:center;pointer-events:none}
+a.d{pointer-events:auto}
+a.d:hover{background:rgba(236,138,184,.1)}
+.d small{font-size:12.5px;color:var(--muted)}
+.d.none{color:#4e4b4e;font-size:14px}
+.k{color:var(--good)}
+.bosses+hr{margin-top:34px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stats[hidden]{display:none}
+.stats>h2{grid-column:1/-1;margin:24px 0 -8px}
+.tile{position:relative;height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--panel);text-align:center;cursor:default}
+.tile b{font:700 36px/1.2 var(--f-display);white-space:nowrap}
+.tile span{font:700 14px/1.4 var(--f-body);color:var(--muted);margin-top:2px}
+.tile small{font:400 12.5px/1.4 var(--f-body);color:var(--dim);margin-top:2px}
+.fun{height:112px}.fun b{font-size:34px}
+/* on hover, keyboard focus or a tap */
+.tile[data-tip]:hover::after,.tile[data-tip]:focus::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 7px);transform:translateX(-50%);z-index:3;width:max-content;max-width:230px;padding:7px 10px;border-radius:7px;background:var(--ink);color:var(--bg);font:600 13px/1.4 var(--f-body);white-space:pre-line;pointer-events:none}
+.card{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px 17px}
+.card h3{font:700 19px/1.2 var(--f-display);margin:0}
+.closer p{font-size:14px;margin:2px 0 6px;color:var(--muted)}
+.closer svg{display:block;width:100%;height:auto;overflow:visible}
+.closer text{font:400 13px var(--f-body);fill:var(--muted)}
+.closer .mono,.shout td:last-child{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.closer .hit{fill:transparent}.closer g.pt circle{opacity:0}.closer g.pt:hover circle{opacity:1}
+.shout table{width:100%;border-collapse:collapse;font-size:14.5px;line-height:1.4;margin-top:6px}
+.shout th{font:700 13px/1.4 var(--f-body);color:var(--muted);text-align:left;padding:3px 0 5px}
+.shout td{border-top:1px solid var(--line);padding:2.5px 0;font-weight:700}
+.shout tr>:nth-child(1){width:41.5%}
+.shout tr>:last-child{text-align:right}.shout td:last-child{font-weight:400}
+.shout td:nth-child(2){color:var(--accent)}
+.ph{display:none}
+/* room beside the column: the chart sits next to the last bosses, like the design */
+@media (min-width:1580px){
+  .closer{position:absolute;left:calc(100% + 20px);width:min(550px,50vw - 410px);top:var(--ctop,680px);min-height:214px}
+}
+@media (max-width:800px){
+  .wrap{padding-top:43px}
+  .top{display:flex;flex-wrap:wrap;height:auto;margin-top:20px;row-gap:10px}
+  .logos{order:1;width:100%;margin-bottom:8px}.nights{order:2;width:100%}#pollBtn{order:3;width:100%}
+  .week{position:static;margin-bottom:9px}
+  .top+hr{margin-top:22px}
+  .bh,.row{grid-template-columns:minmax(0,1fr) 54px 54px 54px}
+  .bh{padding:20px 0 6px}.bh span{font-size:13px}
+  .bosses{gap:7px}
+  .row{height:60px}
+  .main{grid-template-columns:84px 1fr;font-size:17.5px}
+  .pic{height:58px}.pic img{width:100px;height:50px;flex:none}
+  .nm{padding:0 6px 0 11px}
+  .d{font-size:12px}.d small{font-size:11.5px}.d.p{font-size:11px}.d.p small{font-size:11.5px}
+  .bosses+hr{margin-top:24px}
+  .stats{grid-template-columns:1fr 1fr;gap:12px}
+  .stats>h2{margin:20px 0 -5px}
+  .tile{height:90px}.tile b{font-size:34px}
+  .fun{height:108px}.fun b{font-size:32px}
+  .card{padding:13px 16px}.card h3{font-size:18px}
+  .closer p{font-size:13px}
+  .shout td{padding:3px 0}
+  .shout tr>:nth-child(1){width:47%}
+  .wide{display:none}.ph{display:inline}
+  .tile[data-tip]:hover::after,.tile[data-tip]:focus::after{max-width:min(200px,100% + 30px)}
+}
+@media (max-width:359px){.main{grid-template-columns:1fr;font-size:16px}.pic{display:none}.nm{padding:0 4px 0 10px}.bh h2{font-size:20px;white-space:nowrap}.bh span{font-size:12px}.tile span{font-size:13px}.shout table{font-size:13px}.shout tr>:nth-child(1){width:45%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><a href="./"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
+  <div class="top">
+    <a class="poll" id="pollBtn" aria-disabled="true" title="Not open yet">end of season availability poll</a>
+    <div class="logos"><img src="img/home/ulatek.webp" width="89" height="72" alt="Midnight: Curse of Ula'tek (this page)" title="Curse of Ula'tek">
+      <!-- will link to this page for the 12.2 raid -->
+      <img class="off" src="img/home/eclipse.webp" width="104" height="72" alt="Midnight: Eclipse (not open yet)" title="Eclipse: not open yet"></div>
+    <div class="nights"><div class="week" id="week"></div><div class="poll" id="left"></div></div>
+  </div>
+  <hr>
+  <div class="bh"><h2>select a boss</h2><span>normal</span><span>heroic</span><span>mythic</span></div>
+  <ol class="bosses" id="bosses"></ol>
+  <hr>
+  <div class="stats" id="stats" hidden></div>
+</div>
+<script src="shared.js"></script>
+<script src="raids.js"></script>
+</body>
+</html>

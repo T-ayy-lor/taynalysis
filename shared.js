@@ -268,8 +268,29 @@ function syncDiff(all, cur){
     b.title = b.disabled ? `No ${{14: 'Normal', 15: 'Heroic', 16: 'Mythic'}[d]} pulls yet` : ''; });
   const u = new URL(location.href);
   if (u.searchParams.get('diff') !== String(cur)){ u.searchParams.set('diff', cur); history.replaceState(history.state, '', u); }
-  const tl = document.getElementById('teamLink'); if (tl) tl.href = './?team=' + encodeURIComponent(TEAM.id) + '&diff=' + cur;
+  const tl = document.getElementById('teamLink'); if (tl) tl.href = 'raids.html?team=' + encodeURIComponent(TEAM.id) + '&diff=' + cur;   // the raids page (the home page until 2026-12-27)
 }
+// ---- the season: weeks counted from its first weekly reset (Tuesday), and the raid nights left (Wed / Thu until the end, minus the
+// cancelled ones; Dec 30th counts as cancelled at 4+ "no" in the availability poll). Same dates as poll.html. ----
+const SEASON = {week1: '2026-08-18', last: '2027-02-15', off: ['2026-12-23', '2026-12-24', '2026-12-31']};
+const easternDate = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(now));   // YYYY-MM-DD
+const seasonWeek = iso => Math.floor((Date.parse(iso) - Date.parse(SEASON.week1)) / (7 * 864e5)) + 1;
+function raidNightsLeft(votes, today = easternDate()){
+  const no30 = Object.values(votes || {}).filter(v => v.d30 === 'no').length; let n = 0;
+  for (let t = Date.parse(today); t <= Date.parse(SEASON.last); t += 864e5){ const d = new Date(t), iso = d.toISOString().slice(0, 10);
+    if ([3, 4].includes(d.getUTCDay()) && !SEASON.off.includes(iso) && !(iso === '2026-12-30' && no30 >= 4)) n++; }
+  return n;
+}
+// the availability poll's button (home and raids pages): off until an admin turns it on with the home page's switch
+async function pollButton(){
+  let on = false;
+  try { const r = await fetch('data/poll/settings.json?t=' + Date.now(), {cache: 'no-store'}); if (r.ok) on = (await r.json()).open === true; } catch (e) {}
+  const b = document.getElementById('pollBtn');
+  if (on){ b.href = 'poll.html'; b.removeAttribute('aria-disabled'); b.title = ''; }
+  else { b.removeAttribute('href'); b.setAttribute('aria-disabled', 'true'); b.title = 'Not open yet'; }
+  return on;
+}
+
 // ---- raid-night timeline (on every boss page), shown in each viewer's own time zone ----
 // Logs record the logger's clock. Nights uploaded from Nov 2026 on also carry its UTC offset (tz, hours); older nights
 // were all logged in Eastern, so they're read as Eastern.

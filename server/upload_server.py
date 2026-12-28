@@ -18,11 +18,13 @@ straight from the site folder.
                           it walks on from there, "loop": true, "both": true (all but x and y optional)}, ...] or null to
                           remove it}. Writes data/talebound/pins.json -> {"ok": true, "pins": {...}}
   PUT /api/poll/vote      the end of season availability poll (poll.html): one raider's answers, no key (the page has no
-                          sign-in, by design): body {"name": roster name, "q": [Dec 30th answer, third night answer] ("yes" |
-                          "no" | null), "w": [{"end": "YYYY-MM-DD", "d": {"tue": [from, to], ...}}, ...]}. Times are
-                          half-hour steps from 9:00 AM Eastern (0) to 3:00 AM (36). Saves data/poll/votes.json and adds
+                          sign-in, by design): body {"name": roster name, "d30": Dec 30th answer ("yes" | "no" |
+                          null), "r": {"tue": place, "fri", "sat", "sun", "mon"}} (1 = first choice, 0 = can't make it,
+                          null = not ranked). Saves data/poll/votes.json and adds
                           a snapshot line (when, who, before, after) to data/poll/.votes-log.jsonl (dot file: never served)
                           -> {"ok": true, "votes": {...}}
+  PUT /api/poll/open      the home page's on / off switch for the poll button (editor key): body {"open": true | false}
+                          -> data/poll/settings.json
   PUT /api/cowboy/score   the Cowboy game's leaderboard (taynalysis.com/cowboy/): a player's score, no key (the game has
                           no sign-in, by design): body {"name": 1-12 letters, digits, spaces or . _ -, "score": a whole number, 0
                           or more, with no upper limit (Taylor 2026-12-20: "i want it to be infinite")}.
@@ -84,28 +86,18 @@ POLL_ROSTER = ('Integralgrip', 'Phurry', 'Roychi', 'Skwup', 'Snakespeare', 'Zynz
                'Waynegry', 'Whispersix', 'Agilitÿ', 'Aktapewpew', 'Bowbot', 'Calexanich', 'Daragnos', 'Kiirelan',
                'Monostereo', 'Neineimuu', 'Progenesis', 'Spellrift', 'Yuña')    # fixed: same list as poll.js ROSTER
 POLL_DAYS = ('tue', 'fri', 'sat', 'sun', 'mon')       # Wednesday / Thursday are the raid nights: never asked
-POLL_FIRST, POLL_LAST = '2026-12-29', '2027-02-15'
-POLL_DATE = re.compile(r'^20[0-9]{2}-[01][0-9]-[0-3][0-9]$')
 POLL_RATE = (60, 600)                                  # at most 60 saves per 10 minutes from one address
 POLL_HITS = {}
 
 def poll_record(body):
-    """A raider's saved answers from the request body, or None if anything in it isn't allowed."""
-    q, w = body.get('q'), body.get('w')
-    if not (isinstance(q, list) and len(q) == 2 and all(a in ('yes', 'no', None) for a in q)): return None
-    if not (isinstance(w, list) and 1 <= len(w) <= 10): return None
-    last = ''
-    for win in w:
-        if not isinstance(win, dict) or set(win) - {'end', 'd'}: return None
-        end, days = win.get('end'), win.get('d', {})
-        if not (isinstance(end, str) and POLL_DATE.match(end) and POLL_FIRST <= end <= POLL_LAST and end > last): return None
-        last = end
-        if not (isinstance(days, dict) and set(days) <= set(POLL_DAYS)): return None
-        for v in days.values():      # a day is blank (left out) or a full start and end, end after start
-            if not (isinstance(v, list) and len(v) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in v)
-                    and 0 <= v[0] < v[1] <= 36): return None
-    if last != POLL_LAST: return None
-    return {'q': q, 'w': [{'end': x['end'], 'd': {k: x['d'][k] for k in POLL_DAYS if k in x.get('d', {})}} for x in w]}
+    """A raider's saved answers from the request body, or None if anything in it isn't allowed. d30: Dec 30th; r: each day's
+    place (1 = first choice, no gaps, no ties), 0 = can't make it, None = not ranked yet."""
+    d30, r = body.get('d30'), body.get('r')
+    if d30 not in ('yes', 'no', None) or not isinstance(r, dict) or set(r) - set(POLL_DAYS): return None
+    if not all(v is None or (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= len(POLL_DAYS)) for v in r.values()): return None
+    ranks = sorted(v for v in r.values() if v)
+    if ranks != list(range(1, len(ranks) + 1)): return None
+    return {'d30': d30, 'r': {k: r.get(k) for k in POLL_DAYS}}
 
 def poll_paths():
     folder = os.path.join(SITE, 'data', 'poll')
@@ -379,6 +371,25 @@ class Handler(BaseHTTPRequestHandler):
             write_atomic(dest, json.dumps({'at': int(time.time()), 'pins': dict(sorted(saved.items()))}, ensure_ascii=False, indent=1).encode())
         self.reply(200, {'ok': True, 'pins': saved})
 
+    def put_poll_open(self):
+        """The home page's switch for the poll button (admin): body {"open": true | false} -> data/poll/settings.json"""
+        if not EDITOR_KEY:
+            return self.reply(503, {'ok': False, 'error': 'saving is off (no editor key on the server)'})
+        if not self.authorized(EDITOR_KEY):
+            return self.reply(401, {'ok': False, 'error': 'bad editor key'})
+        data = self.read_body(1024)
+        if data is None:
+            return
+        try:
+            on = json.loads(data)['open']
+        except (ValueError, KeyError, TypeError):
+            on = None
+        if not isinstance(on, bool):
+            return self.reply(400, {'ok': False, 'error': 'open must be true or false'})
+        with GROUP_LOCK:
+            write_atomic(os.path.join(poll_paths()[0], 'settings.json'), json.dumps({'at': int(time.time()), 'open': on}).encode())
+        self.reply(200, {'ok': True, 'open': on})
+
     def put_vote(self):
         ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
         now = time.time()
@@ -403,7 +414,7 @@ class Handler(BaseHTTPRequestHandler):
         with GROUP_LOCK:
             votes = poll_load()
             before = votes.get(name)
-            if before and {k: before.get(k) for k in ('q', 'w')} == rec:
+            if before and {k: before.get(k) for k in ('d30', 'r')} == rec:
                 return self.reply(200, {'ok': True, 'votes': votes})    # nothing changed: no snapshot
             rec['at'] = int(now)
             votes[name] = rec
@@ -452,6 +463,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.put_talebound()
         if path == '/api/poll/vote':
             return self.put_vote()
+        if path == '/api/poll/open':
+            return self.put_poll_open()
         if path.startswith('/api/groups/'):
             return self.put_groups(path)
         if path.startswith('/api/flags/'):
@@ -482,14 +495,13 @@ def poll_cli(args):
         lines = []
     def show(r):
         if not r: return 'nothing'
-        hm = lambda n: f"{((9 * 60 + n * 30) // 60 % 24 + 11) % 12 + 1}:{(n * 30) % 60:02d}{'AM' if (9 * 60 + n * 30) // 60 % 24 < 12 else 'PM'}"
-        days = ' | '.join(f"to {w['end']}: " + (', '.join(f'{k} {hm(v[0])}-{hm(v[1])}' for k, v in w['d'].items()) or 'no times') for w in r['w'])
-        return f"q={r['q']} {days}"
+        if 'r' not in r: return json.dumps(r)              # saved by the first version of the poll (times, not ranks)
+        return f"Dec 30th {r['d30'] or 'not answered'} | " + ', '.join(f"{k} {'-' if v is None else 'no' if v == 0 else v}" for k, v in r['r'].items())
     if args[0] == '--history':
         for i, x in enumerate(lines, 1):
             if len(args) > 1 and x['name'] != args[1]: continue
             print(f"{i:5}  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(x['at']))} UTC  {x['name']}{'  (' + x['note'] + ')' if x.get('note') else ''}")
-            print(f"       before: {show(x['before'])}   (times Eastern)")
+            print(f"       before: {show(x['before'])}")
             print(f"       after:  {show(x['after'])}")
         if not lines: print('No poll changes yet.')
         return

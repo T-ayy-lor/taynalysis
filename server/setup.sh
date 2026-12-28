@@ -114,7 +114,7 @@ if [ ! -f "$SITE/index.html" ]; then
 HTMLEOF
   chown "$SVC_USER:$SVC_USER" "$SITE/index.html"
 fi
-cat > /etc/caddy/Caddyfile <<CADDYEOF
+cat > /etc/caddy/Caddyfile.new <<CADDYEOF
 $DOMAIN {
 	encode zstd gzip
 	handle /api/* {
@@ -128,13 +128,23 @@ $DOMAIN {
 			hide .*
 		}
 	}
+	# a page that doesn't exist (an old link) goes to the home page; missing data files stay a plain 404, the pages rely on that
+	handle_errors {
+		@page {
+			expression {err.status_code} == 404
+			header Accept *text/html*
+		}
+		redir @page / 302
+	}
 }
 
 www.$DOMAIN {
 	redir https://$DOMAIN{uri} permanent
 }
 CADDYEOF
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+# checked before it replaces the working one: if this fails, the site keeps running on the old settings
+caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile >/dev/null
+mv /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
 systemctl enable caddy >/dev/null 2>&1
 systemctl reload caddy || systemctl restart caddy
 
