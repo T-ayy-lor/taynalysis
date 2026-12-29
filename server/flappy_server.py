@@ -119,8 +119,8 @@ class Knockout:
 
     def start_round(self):
         self.rnd = random.Random(self.number * ROUNDS + self.round)
-        # the raiders still in share the birds evenly
-        self.birds = [Bird(Brain(self.rnd), self.field[i % len(self.field)]) for i in range(POPULATION)]
+        # everyone still in gets the same number of birds: 5, 9, 19, 28, then 57 each
+        self.birds = [Bird(Brain(self.rnd), self.field[i % len(self.field)]) for i in range(POPULATION // len(self.field) * len(self.field))]
         self.living = list(self.birds)
         self.pipes = [Pipe(self.rnd)]
         self.generation = self.score = 0
@@ -158,17 +158,15 @@ class Knockout:
         if self.step == (self.round + 1) * ROUND: self.cut()
 
     def next_generation(self):
-        weights = [b.fitness for b in self.birds]
-        # every raider still in keeps at least a fifth of an even share, bred from their own birds, so nobody runs out
-        least, first = max(1, POPULATION // len(self.field) // 5), []
+        # every raider still in gets the same number of birds, bred from their own: the longer a bird lasted, the likelier a parent
+        children = []
         for team in self.field:
             own = [b for b in self.birds if b.team == team]
-            first += self.rnd.choices(own, [b.fitness for b in own], k=least)
-        first += self.rnd.choices(self.birds, weights, k=POPULATION - len(first))
-        self.rnd.shuffle(first)
-        second = self.rnd.choices(self.birds, weights, k=POPULATION)
-        # a child has the first parent's raider
-        self.birds = [Bird(a.brain.child(b.brain, self.rnd), a.team) for a, b in zip(first, second)]
+            weights = [b.fitness for b in own]
+            first, second = self.rnd.choices(own, weights, k=len(own)), self.rnd.choices(own, weights, k=len(own))
+            children += [Bird(a.brain.child(b.brain, self.rnd), team) for a, b in zip(first, second)]
+        self.rnd.shuffle(children)                                # so nobody's birds are always drawn on top
+        self.birds = children
         self.living = list(self.birds)
         self.pipes = self.pipes[-1:]
         self.generation += 1
