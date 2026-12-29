@@ -118,7 +118,7 @@ After=network.target
 User=$SVC_USER
 Group=$SVC_USER
 Environment=TAYNALYSIS_FLAPPY_PORT=8788
-Environment=TAYNALYSIS_FLAPPY_WINNERS=/var/lib/taynalysis-flappy/winners.json
+Environment=TAYNALYSIS_FLAPPY_STATE=/var/lib/taynalysis-flappy/game.json
 StateDirectory=taynalysis-flappy
 ExecStart=/usr/bin/python3 $APP/flappy_server.py
 Restart=always

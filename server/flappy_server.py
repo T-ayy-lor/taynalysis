@@ -1,47 +1,38 @@
 #!/usr/bin/env python3
 """Flappy raiders: runs the one race everybody watches, and tells the page what's happening. Python standard library only.
 
-The game is Taylor's (p5 + ml5, 2025): birds with small neural networks, and the ones that last longest are the likeliest parents.
-A knockout is five rounds of 36 minutes: 23 raiders, then 12, 6, 4 and 2, the fewest points are out, everyone learns from scratch
-again each round. It fills the raid: from 8:30 PM Eastern to a winner at 11:30 PM. The next one starts right behind it, all day long.
+The game is Taylor's (p5 + ml5, 2025): birds with small neural networks that learn from the ones that last longest. It never stops
+and nobody is ever out: all 23 raiders have one bird in every generation. The last one flying wins it, if it got past a pipe. The best bird keeps its
+brain, everyone else gets a slightly changed copy of one of the best birds' brains. Every point makes the pipes faster, until the
+next generation, so every generation ends.
 
 GET /api/flappy              the last 3 seconds, to tune in
 GET /api/flappy?after=STEP   everything since that step (the page asks once a second)
 
-Only the winners are stored. A knockout's number seeds its random numbers, so after a restart the same knockout is replayed up to
-now (a few minutes at most) and goes on where it was.
+The brains, wins and records are saved after every generation, so a restart goes on with the next one.
 """
 import json, os, random, sys, threading, time
 from collections import deque
-from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from zoneinfo import ZoneInfo
 
-WINNERS_FILE = os.environ.get('TAYNALYSIS_FLAPPY_WINNERS', '')
+STATE_FILE = os.environ.get('TAYNALYSIS_FLAPPY_STATE', '')
 PORT = int(os.environ.get('TAYNALYSIS_FLAPPY_PORT', '8788'))
 WIDTH, HEIGHT = 800, 325
 RATE = 60                                  # steps a second
-ROUND = 36 * 60 * RATE                     # steps in a round
-FIELD = [23, 12, 6, 4, 2, 1]               # raiders in each round, and the winner (the page's RAIDERS has the names)
-ROUNDS = len(FIELD) - 1
-KNOCKOUT = ROUNDS * ROUND                  # 3 hours
-START = (20 * 60 + 30) * 60 * RATE         # 8:30 PM Eastern
-EASTERN = ZoneInfo('America/New_York')
 FRAME = 3                                  # a picture every 3 steps, 20 a second; the page fills in between
 KEEP = 10 * RATE // FRAME                  # pictures kept: 10 seconds
-POPULATION = 115
-INPUTS, HIDDEN = 4, 16
-
-
-def now_step():
-    """Steps since the first knockout ever (Eastern clock time, so 8:30 PM stays 8:30 PM in summer)."""
-    t = time.time()
-    return int((t + datetime.fromtimestamp(t, EASTERN).utcoffset().total_seconds()) * RATE) - START
+RAIDERS = 23                               # one bird each (the page's RAIDERS has the names)
+PARENTS = 5                                # the best birds of a generation, whose brains the next one gets
+MUTATION, CHANGE = .05, .3                 # how many of a copy's weights change, and by how much
+FRESH = 6                                  # brand-new brains while a generation can't get past 3 pipes
+SPEED, FASTER = 2, .05                     # pixels a step, and how much faster every point makes it
+APART = 200                                # pixels between pipes
+INPUTS, HIDDEN = 5, 16
 
 
 class Brain:
-    """4 inputs, 16 hidden (relu), 2 outputs: flap or no flap. Same starting weights, crossover and mutation as ml5's."""
+    """5 inputs, 16 hidden (relu), 2 outputs: flap or no flap. Same starting weights as ml5's."""
     def __init__(self, rnd, weights=None):
         self.weights = weights or self.random_weights(rnd)
         self.ready = None
@@ -66,121 +57,124 @@ class Brain:
         self.bias = w[flap] - w[no]
         self.ready = [(*w[k * n:k * n + n], w[flap + 1 + k] - w[no + 1 + k]) for k in range(HIDDEN)]
 
-    def decide(self, a, b, c, d):
+    def decide(self, a, b, c, d, e):
         if self.ready is None: self.prepare()
         total = self.bias
-        for bias, wa, wb, wc, wd, out in self.ready:
-            h = bias + a * wa + b * wb + c * wc + d * wd
+        for bias, wa, wb, wc, wd, we, out in self.ready:
+            h = bias + a * wa + b * wb + c * wc + d * wd + e * we
             if h > 0: total += h * out
         return total >= 0
 
-    def child(self, other, rnd, rate=.01):
-        """Every weight from one parent or the other, and now and then one changes a little."""
-        r = rnd.random
-        weights = [x if r() < .5 else y for x, y in zip(self.weights, other.weights)]
+    def child(self, rnd):
+        """A copy with a few weights changed a little, always at least one."""
+        weights = list(self.weights)
+        sure = rnd.randrange(len(weights))
         for i in range(len(weights)):
-            if r() < rate: weights[i] = min(max(weights[i] + rnd.gauss(0, 1), -1), 1)
+            if i == sure or rnd.random() < MUTATION: weights[i] += rnd.gauss(0, CHANGE)
         return Brain(rnd, weights)
 
 
 class Bird:
-    X = 100
+    SIZE = 8                                                      # half as wide as the dot on the page
+    BACK, NEXT = 90, 7                                            # the flock: every bird has its own place, 7 pixels apart
 
-    def __init__(self, brain, team):
-        self.brain, self.team = brain, team
+    def __init__(self, brain, place):
+        self.brain, self.x = brain, self.BACK + place * self.NEXT
         self.y, self.velocity = HEIGHT / 2, 0.0
-        self.fitness, self.alive = 0, True
+        self.flown, self.points, self.alive = 0, 0, True
+        self.ahead = None                                         # the pipe it's flying at
 
-    def move(self, pipe):
-        if self.brain.decide(self.y / HEIGHT, self.velocity / HEIGHT, pipe.top / HEIGHT, (pipe.x - self.X) / WIDTH):
+    def move(self, pipe, speed):
+        if self.brain.decide(self.y / HEIGHT, self.velocity / HEIGHT, pipe.top / HEIGHT, (pipe.x - self.x) / WIDTH, speed / 10):
             self.velocity -= 10
         self.velocity += .5                                       # gravity
         self.y += self.velocity
         self.velocity *= .95
         if self.y > HEIGHT: self.y, self.velocity = HEIGHT, 0.0   # the floor
-        self.fitness += 1
 
 
 class Pipe:
     WIDE, GAP = 20, 100
 
-    def __init__(self, rnd):
-        self.x, self.top, self.scored = WIDTH, rnd.random() * (HEIGHT - self.GAP), False
+    def __init__(self, rnd, x):
+        self.x, self.top = x, rnd.random() * (HEIGHT - self.GAP)
+
+    def hits(self, b):
+        """Does any part of the dot touch the pipe?"""
+        beside = max(self.x - b.x, b.x - self.x - self.WIDE, 0)
+        if beside >= b.SIZE: return False
+        reach = (b.SIZE ** 2 - beside ** 2) ** .5
+        return b.y - reach < self.top or b.y + reach > self.top + self.GAP
 
 
-class Knockout:
-    def __init__(self, number, winners=None):
-        self.winners = winners                                    # who won the ones before, for the page
-        self.number, self.step, self.round = number, 0, 0
-        self.field = list(range(FIELD[0]))
-        self.out_in, self.gone = [0] * FIELD[0], []               # the round each raider went out in; those out, best first
-        self.changed = True
-        self.start_round()
+class Game:
+    def __init__(self, saved=None, seed=None):
+        self.rnd = random.Random(seed)
+        saved = saved or {}
+        brains = saved.get('brains') or [None] * RAIDERS
+        self.generation = saved.get('generation', 1)
+        self.wins = saved.get('wins') or [0] * RAIDERS
+        self.best = saved.get('best') or [0] * RAIDERS            # each raider's most pipes in one generation
+        self.last = saved.get('last')                             # who won the last generation
+        self.pipes = [Pipe(self.rnd, WIDTH)]
+        self.leader = []
+        self.start([Brain(self.rnd, b) for b in brains])
 
-    def start_round(self):
-        self.rnd = random.Random(self.number * ROUNDS + self.round)
-        # everyone still in gets the same number of birds: 5, 9, 19, 28, then 57 each
-        self.birds = [Bird(Brain(self.rnd), self.field[i % len(self.field)]) for i in range(POPULATION // len(self.field) * len(self.field))]
+    def saved(self):
+        """Everything a restart needs. The brains are the ones this generation started with."""
+        return {'generation': self.generation, 'wins': self.wins, 'best': self.best, 'last': self.last,
+                'brains': [b.brain.weights for b in self.birds]}
+
+    def start(self, brains):
+        places = list(range(RAIDERS))
+        self.rnd.shuffle(places)                                  # a new place in the flock every generation
+        self.birds = [Bird(b, p) for b, p in zip(brains, places)]
         self.living = list(self.birds)
-        self.pipes = [Pipe(self.rnd)]
-        self.generation = self.score = 0
-        self.points, self.flown = [0] * FIELD[0], [0] * FIELD[0]
+        self.score, self.speed, self.scrolled = 0, SPEED, 0.0
         self.changed = True
-
-    @property
-    def over(self): return self.round == ROUNDS
-
-    def ranking(self):
-        """Most points first; a tie goes to the raider whose birds flew longer."""
-        return sorted(self.field, key=lambda i: (-self.points[i], -self.flown[i], i))
 
     def next(self):
-        """One 60th of a second."""
-        self.step += 1
-        if self.over: return
-        for p in self.pipes: p.x -= 2
+        """One 60th of a second. True when a new generation starts."""
+        speed = self.speed
+        self.scrolled += speed
+        for p in self.pipes: p.x -= speed
         if self.pipes[0].x < -Pipe.WIDE: self.pipes.pop(0)
-        for p in self.pipes:
-            if not p.scored and p.x + Pipe.WIDE < 64:             # a point for every bird that got past
-                p.scored, self.changed = True, True
-                self.score += 1
-                for b in self.living: self.points[b.team] += 1
-        ahead = next(p for p in self.pipes if p.x + Pipe.WIDE > Bird.X)
-        inside = ahead.x < Bird.X
+        if self.pipes[-1].x <= WIDTH - APART: self.pipes.append(Pipe(self.rnd, self.pipes[-1].x + APART))
         died = False
         for b in self.living:
-            b.move(ahead)
-            self.flown[b.team] += 1
-            if inside and not ahead.top <= b.y <= ahead.top + Pipe.GAP: b.alive, died = False, True
+            for p in self.pipes:
+                if p.x + Pipe.WIDE + b.SIZE > b.x: break
+            if p is not b.ahead:
+                if b.ahead: b.points += 1                         # past one
+                b.ahead = p
+                if b.points > self.score:
+                    self.score, self.changed = b.points, True
+                    self.speed = SPEED + FASTER * self.score
+            b.move(p, speed)
+            if p.hits(b):
+                b.alive, died = False, True
+                b.flown = self.scrolled + b.x                     # so a place further back is no help
         if died: self.living = [b for b in self.living if b.alive]
-        if self.step % 100 == 0: self.pipes.append(Pipe(self.rnd))
-        if not self.living: self.next_generation()
-        if self.step == (self.round + 1) * ROUND: self.cut()
+        if self.living: self.leader = self.living
+        else:
+            self.end()
+            return True
 
-    def next_generation(self):
-        # every raider still in gets the same number of birds, bred from their own: the longer a bird lasted, the likelier a parent
-        children = []
-        for team in self.field:
-            own = [b for b in self.birds if b.team == team]
-            weights = [b.fitness for b in own]
-            first, second = self.rnd.choices(own, weights, k=len(own)), self.rnd.choices(own, weights, k=len(own))
-            children += [Bird(a.brain.child(b.brain, self.rnd), team) for a, b in zip(first, second)]
-        self.rnd.shuffle(children)                                # so nobody's birds are always drawn on top
-        self.birds = children
-        self.living = list(self.birds)
-        self.pipes = self.pipes[-1:]
+    def end(self):
+        # the last one flying; if the last few died in the same moment, whoever got furthest
+        winner = max(self.leader, key=lambda b: b.flown)
+        raider = self.birds.index(winner)
+        if self.score: self.wins[raider] += 1                     # nobody wins when everyone crashed into the first pipe
+        for i, b in enumerate(self.birds): self.best[i] = max(self.best[i], b.points)
+        self.last = [raider, self.score] if self.score else None
+        top = sorted(self.birds, key=lambda b: -b.flown)[:PARENTS]
+        brains = [b.brain if b is top[0] else self.rnd.choice(top).brain.child(self.rnd) for b in self.birds]
+        if self.score < 3:                                        # nobody's any good yet: some try something completely new
+            others = [i for i, b in enumerate(self.birds) if b is not top[0]]
+            for i in self.rnd.sample(others, FRESH): brains[i] = Brain(self.rnd)
         self.generation += 1
-        self.score = 0
-        self.changed = True
-
-    def cut(self):
-        ranking = self.ranking()
-        self.round += 1
-        self.field, losers = ranking[:FIELD[self.round]], ranking[FIELD[self.round]:]
-        for i in losers: self.out_in[i] = self.round
-        self.gone = losers + self.gone
-        if self.over: self.birds, self.living, self.pipes, self.changed = [], [], [], True
-        else: self.start_round()
+        self.pipes = self.pipes[-1:]
+        self.start(brains)
 
 
 class Broadcast:
@@ -189,23 +183,21 @@ class Broadcast:
         self.lock = threading.Lock()
         self.frames = deque(maxlen=KEEP)                          # (step, state number, text)
         self.states = {}
-        self.version = 0
+        self.version = int(time.time()) * 1000                    # higher than before a restart, so open pages carry on
 
     def add(self, game, step):
         state = None
         if game.changed:
             game.changed = False
-            # before the first point the order is the last round's, so the rows don't jump around
-            order = game.ranking() if any(game.points[i] for i in game.field) else game.field
-            state = json.dumps({'round': game.round, 'generation': game.generation, 'score': game.score, 'points': game.points,
-                                'order': order + game.gone, 'outIn': game.out_in, 'born': [b.team for b in game.birds], 'winners': game.winners}, separators=(',', ':'))
-        pipes = ','.join(f'{p.x},{p.top:.0f}' for p in game.pipes)
+            state = json.dumps({'generation': game.generation, 'score': game.score, 'wins': game.wins, 'best': game.best,
+                                'last': game.last, 'x': [b.x for b in game.birds]}, separators=(',', ':'))
+        pipes = ','.join(f'{p.x:.1f},{p.top:.0f}' for p in game.pipes)
         birds = ','.join(f'{i},{b.y:.0f}' for i, b in enumerate(game.birds) if b.alive)
         with self.lock:
             if state:
                 self.version += 1
                 self.states[self.version] = state
-            self.frames.append((step, self.version, f'[{step},{self.version},[{pipes}],[{birds}]]'))
+            self.frames.append((step, self.version, f'[{step},{self.version},{game.speed:.2f},[{pipes}],[{birds}]]'))
             first = self.frames[0][1]
             for v in [v for v in self.states if v < first]: del self.states[v]
 
@@ -223,50 +215,44 @@ class Broadcast:
 BROADCAST = Broadcast()
 
 
-class Winners:
-    """Every knockout's winner: [knockout, raider, when (UTC seconds)], oldest first."""
-    def __init__(self, path):
-        self.path, self.list = path, []
-        try:
-            with open(path) as f: self.list = [[int(k), int(w), int(t)] for k, w, t in json.load(f)['winners'] if 0 <= w < FIELD[0]]
-        except FileNotFoundError: pass
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            print('winners not read:', e, file=sys.stderr, flush=True)
-            try: os.replace(path, f'{path}.bad-{int(time.time())}')   # kept for a look, never written over
-            except OSError: pass
+def load(path):
+    """The saved game, or None for a new one. A file that can't be used is kept for a look, never written over."""
+    try:
+        with open(path) as f: saved = json.load(f)
+        size = (INPUTS + 1) * HIDDEN + (HIDDEN + 1) * 2
+        good = (len(saved['brains']) == len(saved['wins']) == len(saved['best']) == RAIDERS
+                and all(len(b) == size and all(isinstance(w, (int, float)) for w in b) for b in saved['brains'])
+                and all(isinstance(n, int) for n in [*saved['wins'], *saved['best'], saved['generation']])
+                and (saved['last'] is None or len(saved['last']) == 2 and 0 <= saved['last'][0] < RAIDERS))
+        if not good: raise ValueError('not a saved game')
+        return saved
+    except FileNotFoundError: return None
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print('saved game not read:', e, file=sys.stderr, flush=True)
+        try: os.replace(path, f'{path}.bad-{int(time.time())}')
+        except OSError: pass
 
-    def add(self, knockout, raider):
-        if any(w[0] == knockout for w in self.list): return
-        self.list.append([knockout, raider, int(time.time())])
-        if not self.path: return
-        try:
-            with open(self.path + '.new', 'w') as f: json.dump({'winners': self.list}, f)
-            os.replace(self.path + '.new', self.path)
-        except OSError as e: print('winner not saved:', e, file=sys.stderr, flush=True)
 
-    def summary(self):
-        wins = [0] * FIELD[0]
-        for _, w, _ in self.list: wins[w] += 1
-        return {'wins': wins, 'last': self.list[-1] if self.list else None}
+def save(path, game):
+    try:
+        with open(path + '.new', 'w') as f: json.dump(game.saved(), f)
+        os.replace(path + '.new', path)
+    except OSError as e: print('game not saved:', e, file=sys.stderr, flush=True)
 
 
 def run():
-    game, winners = None, Winners(WINNERS_FILE)
+    game = Game(load(STATE_FILE) if STATE_FILE else None)
+    step = int(time.time() * RATE)
     while True:
-        now = now_step()
-        if game and game.over:
-            winners.add(game.number, game.field[0])
-            game = Knockout(game.number + 1, winners.summary())      # no break: the next one starts right away
-        # the start, or the clock jumped
-        if game is None or not -10 * RATE < now - game.number * KNOCKOUT - game.step < KNOCKOUT + ROUND:
-            game = Knockout(now // KNOCKOUT, winners.summary())
-        behind = now - game.number * KNOCKOUT - game.step
+        behind = int(time.time() * RATE) - step
+        if not -RATE < behind < 2 * RATE: step, behind = step + behind, 0      # a hiccup, or the clock jumped: go on from now
         if behind < FRAME:
             time.sleep((FRAME - behind) / RATE)
             continue
-        # one picture's worth; far behind only after a start or a hiccup, and then nothing is shown until it's live again
-        for _ in range(FRAME): game.next()
-        if behind < 2 * RATE: BROADCAST.add(game, game.number * KNOCKOUT + game.step)
+        for _ in range(FRAME):
+            if game.next() and STATE_FILE: save(STATE_FILE, game)
+        step += FRAME
+        BROADCAST.add(game, step)
 
 
 class Handler(BaseHTTPRequestHandler):
