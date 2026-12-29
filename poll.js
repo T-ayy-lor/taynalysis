@@ -35,7 +35,6 @@ const TAG = (() => {
   const make = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
   try { let t = localStorage.getItem('tay-poll-tag'); if (!/^[0-9a-f]{16}$/.test(t || '')) localStorage.setItem('tay-poll-tag', t = make()); return t; } catch (e) { return make(); }
 })();
-let sortDay = '';          // everyone: sorted by this day ('' = roster order)
 let wk = '';               // the week on screen, by its Tuesday
 
 // ---------- dates: raid weeks run Tuesday to Monday (the server's POLL_DATES must match) ----------
@@ -127,7 +126,6 @@ function fillWeeks(){
 }
 
 // ---------- drawing ----------
-const pill = x => x == null ? '<span class="pill na">–</span>' : x ? '<span class="pill y">✓</span>' : '<span class="pill x">✕</span>';
 const roleIcon = role => `<i class="wri ${role}"></i>`;
 const nameSpan = ([n, c]) => `<span style="color:${COL[c]}">${esc(n)}</span>`;
 const CK = '<svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5l3.5 3.5 6.5-8"/></svg>';
@@ -186,24 +184,27 @@ function resultHTML(){
     const res = !cm ? `<span class="res2">${un.length ? '–' : 'Nobody can'}</span>` : S.best.includes(k) ? `<span class="res2 w">${S.best.length > 1 ? 'Tied 1st' : S.open ? 'Leading' : 'Most free'}</span>` : `<span class="res2">${ORD[place]}</span>`;
     const names = (no.length ? `<span class="lb">${no.length} ✕</span>${no.map(nameSpan).join('')}` : un.length === T ? '' : `<span class="none">Everyone who answered can</span>`)
       + (un.length ? `<span class="na" title="${un.map(r => esc(r[0])).join(', ')}">${un.length} not answered</span>` : '');
-    h += `<div class="dr"><div class="c dn2 a-day${sortDay === k ? ' sel' : ''}" data-sort="${k}" title="Sort everyone by ${DAYNAME[k]}">${DAYNAME[k]}<small>${long(iso)}</small></div>
+    h += `<div class="dr"><div class="c dn2 a-day">${DAYNAME[k]}<small>${long(iso)}</small></div>
       <div class="c a-can"><div class="cm" title="${cm} of ${T} raiders can make ${DAYNAME[k]}, ${no.length} can't"><div class="tr${hi ? ' hi' : ''}"><i class="y" style="width:${cm / T * 100}%"></i><i class="n" style="width:${no.length / T * 100}%"></i></div><b class="${hi ? 'hi' : ''}">${cm}</b></div></div>
       <div class="c a-who"><div class="nos">${names}</div></div>
       <div class="c r a-res">${res}</div></div>`;
   });
   return h + `</div><div class="rkey"><span class="o"><span class="sh"></span>20+ can make it</span><span class="o"><span class="sw" style="background:#2f9e58"></span>Can</span><span class="o"><span class="sw" style="background:var(--crit)"></span>Can't</span><span class="o"><span class="sw" style="background:#232125"></span>Not answered</span></div>`;
 }
-function everyoneHTML(){
-  let rows = ROSTER.slice();
-  if (sortDay){ const key = r => { const x = ans(r[0], dateOf(wk, sortDay)); return x === 1 ? 0 : x === 0 ? 1 : 2; };
-    rows = rows.map((r, i) => [r, i]).sort((a, b) => key(a[0]) - key(b[0]) || a[1] - b[1]).map(x => x[0]); }
-  let h = `<h3>everyone · week of ${long(wk)}</h3><div class="mx"><div class="mh first">${sortDay ? `Sorted by ${DAYNAME[sortDay]}` : 'Tap a day to sort'}</div>${PDAYS.map(k => `<div class="mh${sortDay === k ? ' sel' : ''}" data-sort="${k}">${DAYNAME[k].slice(0, 3)}</div>`).join('')}`;
-  rows.forEach(([n, cls, role], i) => {
-    const isMe = n === me, gr = i + 2;
-    h += `<div class="rowbg${isMe ? ' me' : i % 2 ? ' alt' : ''}" style="grid-row:${gr}"></div><div class="nm2${isMe ? ' me' : ''}${voted(n) ? '' : ' nv'}" style="grid-row:${gr};grid-column:1;color:${COL[cls]}">${roleIcon(role)}${esc(n)}</div>`
-      + PDAYS.map((k, j) => { const x = ans(n, dateOf(wk, k)); return `<div class="cl2" style="grid-row:${gr};grid-column:${j + 2}" title="${esc(n)} · ${DAYNAME[k]} ${long(dateOf(wk, k))}: ${x == null ? 'not answered' : x ? 'can make it' : "can't make it"}">${pill(x)}</div>`; }).join('');
+// every raider on every day of the weeks left: green can, red can't, dark not answered (Taylor 2026-12-28, last card on the right)
+function everyDayHTML(){
+  const W = weeks(), S = W.map(standings), gap = '<span></span>', sel = w => w === wk ? ' sel' : '';
+  // each week = a small gap, then its five days
+  const row = (f, c = '') => W.map((w, j) => `<span class="${c}"></span>` + PDAYS.map(k => f(w, k, dateOf(w, k), S[j])).join('')).join('');
+  let h = `<h3>everyone · all ${W.length * 5} days</h3><div class="g35" style="--n:${W.length}">${gap}`
+    + W.map(w => `${gap}<button type="button" class="g-wk${sel(w)}" data-w="${w}" aria-pressed="${w === wk}" title="Show the week of ${long(w)}">${short(w)}</button>`).join('')
+    + '<span class="g-day"></span>' + row((w, k, iso) => `<span class="g-day${sel(w)}${past(iso) ? ' old' : ''}" title="${DAYNAME[k]} ${long(iso)}">${DAYNAME[k][0]}<b>${+iso.slice(8)}</b></span>`, 'g-day');
+  ROSTER.forEach(([n, cls, role]) => {
+    h += `<span class="g-nm${n === me ? ' me' : ''}${voted(n) ? '' : ' nv'}" style="color:${COL[cls]}">${roleIcon(role)}${esc(n)}</span>`
+      + row((w, k, iso) => { const x = ans(n, iso); return `<span class="g-c${sel(w)}${x == null ? '' : x ? ' can' : ' cant'}${past(iso) ? ' old' : ''}" title="${esc(n)} · ${DAYNAME[k]} ${long(iso)}: ${x == null ? 'not answered' : x ? 'can make it' : "can't make it"}"><i></i></span>`; });
   });
-  return h + `</div>`;
+  h += `<span class="g-lb">Can make it</span>` + row((w, k, iso, s) => `<span class="g-n${sel(w)}${past(iso) ? ' old' : ''}" title="${DAYNAME[k]} ${long(iso)}: ${s.can[k]} of ${T} can make it"><b class="${s.best.includes(k) ? 'top' : ''}${s.can[k] >= 20 ? ' hi' : ''}">${s.can[k]}</b></span>`, 'g-n');
+  return h + `</div><div class="rkey"><span class="o"><span class="sw" style="background:#2f9e58"></span>Can</span><span class="o"><span class="sw g-red"></span>Can't</span><span class="o"><span class="sw" style="background:#232125"></span>Not answered</span><span class="o wide"><span class="sw" style="background:var(--accent)"></span>Most that week</span><span class="o wide"><span class="sh"></span>20+ can make it</span></div>`;
 }
 function render(){
   const listOpen = $('list') && $('list').classList.contains('open');
@@ -212,7 +213,7 @@ function render(){
   if (listOpen) openList();
   $('weeks').innerHTML = weeksHTML();
   $('result').innerHTML = resultHTML();
-  $('everyone').innerHTML = everyoneHTML();
+  $('everyday').innerHTML = everyDayHTML();
 }
 function openList(){ $('list').classList.add('open'); $('pick').setAttribute('aria-expanded', 'true'); $('list').innerHTML = ROSTER.map(badge).join(''); }
 function closeList(){ const L = $('list'); if (L){ L.classList.remove('open'); $('pick').setAttribute('aria-expanded', 'false'); } }
@@ -227,8 +228,6 @@ document.addEventListener('click', e => {
   if (b && b.dataset.w){ wk = b.dataset.w; render(); return; }
   if (b && b.id === 'fill'){ fillWeeks(); return; }
   if (b && b.closest('.rseg') && !b.disabled){ setDay(b.closest('.rseg').dataset.iso, +b.dataset.v); return; }
-  const s = e.target.closest('[data-sort]');
-  if (s){ sortDay = sortDay === s.dataset.sort ? '' : s.dataset.sort; render(); if (s.closest('#result')) $('everyone').scrollIntoView({behavior: 'smooth', block: 'start'}); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeList(); });
 if (DEMO) votes = DEMO.votes(ALLWEEKS, dateOf, PDAYS);

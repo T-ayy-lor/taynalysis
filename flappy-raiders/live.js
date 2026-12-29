@@ -1,0 +1,90 @@
+// the race runs on the server (server/flappy_server.py); this page only shows it. it asks once a second for the latest pictures,
+// 20 for every second of the race, and shows them a moment later so there's always a next one to move toward
+const STEPS_PER_SECOND = 60;
+const ROUND_STEPS = 36 * 60 * STEPS_PER_SECOND;
+const FIELD = [23, 12, 6, 4, 2, 1];   // raiders in each round, and the winner
+const ROUNDS = FIELD.length - 1;
+const DELAY = 1.7 * STEPS_PER_SECOND;
+
+const live = {
+  frames: [],        // [step, state number, [pipe x, top, ...], [bird, y, ...]]
+  states: {},        // round, generation, score, points... by number
+  ahead: null,       // the server's step minus this browser's clock
+  heard: -Infinity,  // when the last answer came
+
+  clock() {
+    return performance.now() * STEPS_PER_SECOND / 1000;
+  },
+
+  async listen() {
+    let stop = new AbortController();
+    let timer = setTimeout(() => stop.abort(), 5000);
+    try {
+      let newest = this.frames.length ? this.frames[this.frames.length - 1][0] : 0;
+      let answer = await fetch('/api/flappy?after=' + newest, { cache: 'no-store', signal: stop.signal });
+      if (answer.ok) {
+        this.take(await answer.json());
+      }
+    } catch (e) {
+      // the next try is a second away
+    }
+    clearTimeout(timer);
+    setTimeout(() => this.listen(), 1000);
+  },
+
+  take(news) {
+    this.heard = performance.now();
+    // the quickest answer so far tells the time best. a big jump means the computer slept or the server restarted
+    let ahead = news.step - this.clock();
+    if (this.ahead === null || ahead > this.ahead || ahead < this.ahead - 5 * STEPS_PER_SECOND) {
+      this.ahead = ahead;
+    }
+    Object.assign(this.states, news.states);
+    this.frames.push(...news.frames);
+    let old = this.now() - 2 * STEPS_PER_SECOND;
+    this.frames = this.frames.filter(frame => frame[0] > old);
+    for (let number of Object.keys(this.states)) {
+      if (this.frames.length && number < this.frames[0][1]) {
+        delete this.states[number];
+      }
+    }
+  },
+
+  // the step on screen
+  now() {
+    return this.clock() + this.ahead - DELAY;
+  },
+
+  // the picture for this moment, or null when there's nothing live to show
+  picture() {
+    if (!this.frames.length || performance.now() - this.heard > 6000) {
+      return null;
+    }
+    let now = this.now();
+    let i = this.frames.length - 1;
+    while (i > 0 && this.frames[i][0] > now) {
+      i--;
+    }
+    let [step, number, pipes, birds] = this.frames[i];
+    let next = this.frames[i + 1];
+    let state = this.states[number];
+
+    // in between two pictures: pipes move 2 a step, birds go straight to where they are next
+    let passed = next ? constrain(now - step, 0, next[0] - step) : 0;
+    let then = {};
+    if (next && this.states[next[1]].generation === state.generation && this.states[next[1]].round === state.round) {
+      for (let k = 0; k < next[3].length; k += 2) {
+        then[next[3][k]] = next[3][k + 1];
+      }
+    }
+    let picture = { step, state, pipes: [], birds: new Map() };
+    for (let k = 0; k < pipes.length; k += 2) {
+      picture.pipes.push({ x: pipes[k] - 2 * passed, top: pipes[k + 1] });
+    }
+    for (let k = 0; k < birds.length; k += 2) {
+      let y = birds[k + 1];
+      picture.birds.set(birds[k], birds[k] in then ? lerp(y, then[birds[k]], passed / (next[0] - step)) : y);
+    }
+    return picture;
+  }
+};

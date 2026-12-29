@@ -34,7 +34,7 @@ fi
 say "2/7  System updates"
 apt-get update -q
 apt-get upgrade -y -q
-apt-get install -y -q curl gnupg debian-keyring debian-archive-keyring apt-transport-https python3 unattended-upgrades
+apt-get install -y -q curl gnupg debian-keyring debian-archive-keyring apt-transport-https python3 tzdata unattended-upgrades
 
 say "3/7  Caddy (web server with automatic HTTPS), from the Caddy project's own package repository"
 if [ ! -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg ]; then
@@ -106,6 +106,38 @@ systemctl daemon-reload
 systemctl enable taynalysis-upload >/dev/null 2>&1
 systemctl restart taynalysis-upload
 
+# flappy raiders: the race everybody watches. its own service, last in line for the processor, so it can't get in the way of raid uploads
+curl -fsSL "$RAW/flappy_server.py" -o "$APP/flappy_server.py"
+chmod 755 "$APP/flappy_server.py"
+cat > /etc/systemd/system/taynalysis-flappy.service <<UNITEOF
+[Unit]
+Description=Taynalysis flappy raiders
+After=network.target
+
+[Service]
+User=$SVC_USER
+Group=$SVC_USER
+Environment=TAYNALYSIS_FLAPPY_PORT=8788
+Environment=TAYNALYSIS_FLAPPY_WINNERS=/var/lib/taynalysis-flappy/winners.json
+StateDirectory=taynalysis-flappy
+ExecStart=/usr/bin/python3 $APP/flappy_server.py
+Restart=always
+RestartSec=5
+Nice=15
+CPUWeight=10
+MemoryMax=200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNITEOF
+systemctl daemon-reload
+systemctl enable taynalysis-flappy >/dev/null 2>&1
+systemctl restart taynalysis-flappy
+
 say "6/7  Web server settings for $DOMAIN"
 if [ ! -f "$SITE/index.html" ]; then
   cat > "$SITE/index.html" <<'HTMLEOF'
@@ -117,6 +149,9 @@ fi
 cat > /etc/caddy/Caddyfile.new <<CADDYEOF
 $DOMAIN {
 	encode zstd gzip
+	handle /api/flappy {
+		reverse_proxy 127.0.0.1:8788
+	}
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8787
 	}
@@ -151,6 +186,7 @@ systemctl reload caddy || systemctl restart caddy
 say "7/7  Checking"
 sleep 2
 if curl -fsS http://127.0.0.1:8787/api/health >/dev/null; then echo "     upload service: running"; else echo "     upload service: NOT running (sudo journalctl -u taynalysis-upload)"; fi
+if systemctl is-active --quiet taynalysis-flappy; then echo "     flappy raiders: running"; else echo "     flappy raiders: NOT running (sudo journalctl -u taynalysis-flappy)"; fi
 if systemctl is-active --quiet caddy; then echo "     web server: running"; else echo "     web server: NOT running (sudo journalctl -u caddy)"; fi
 echo "     HTTPS: Caddy gets the certificate for $DOMAIN on its own once the domain points here (it keeps retrying until then)."
 

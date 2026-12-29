@@ -16,7 +16,7 @@
 .top{text-align:center}
 h1+h2{margin-top:14px}
 .about{max-width:740px;margin:7px auto 0;color:var(--muted);text-wrap:balance}
-.about b{font-weight:700;color:var(--ink)}
+.about b{display:block;font:700 26px/1.2 var(--f-display);color:var(--ink)}   /* same as the heading */
 .about a{color:#7AA9F0;text-decoration:underline;text-underline-offset:2px;border-radius:2px;white-space:nowrap}
 .about a:visited{color:#B394EE}
 .about a:hover{color:var(--ink)}
@@ -131,6 +131,7 @@ h1+h2{margin-top:14px}
   .wrap{width:min(504px,100% - 40px);padding:43px 0 40px}
   h1+h2{margin-top:12px}
   .about{font-size:16px}
+  .about b{font-size:24px}
   #tool{display:block;margin-top:20px}
   #controls{margin-top:24px}
   #sets{grid-template-columns:1fr 1fr;gap:12px 24px}
@@ -169,7 +170,7 @@ h1+h2{margin-top:14px}
       <div id="lower"><div id="usual">
       <div id="switches" class="switches">
         <label title="Keep growing trees, one after another. Switched off, the one on screen finishes and stays">grow trees<input type="checkbox" role="switch" autocomplete="off" id="grow" checked></label>
-        <label title="The points the tree grows toward, and the quadtree that finds the nearby ones. A square splits in four when it holds more than 4 points, and four empty ones merge again">show points and quads<input type="checkbox" role="switch" autocomplete="off" id="show"></label>
+        <label title="The points the tree grows toward, and the quadtree that finds the nearby ones. A square splits in four when it holds more than 4 points, and four empty ones merge again">show points and quads<input type="checkbox" role="switch" autocomplete="off" id="show" checked></label>
         <label title="Start the tree in the middle of the points. Switched off, the trunk comes up from the bottom">grow from center<input type="checkbox" role="switch" autocomplete="off" id="center"></label>
         <label title="Small leaves along the ends of the twigs">leaves<input type="checkbox" role="switch" autocomplete="off" id="leaves" checked></label>
       </div>

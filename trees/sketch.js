@@ -54,8 +54,8 @@ function write(s, v) { s.input.value = v; read(s); }
 function defaults() {
   [...SETTINGS, BRUSH].forEach(s => write(s, s.start));
   region = null;
-  $('grow').checked = $('leaves').checked = growing = leafy = true;
-  $('show').checked = $('center').checked = showing = fromCenter = false;
+  $('grow').checked = $('leaves').checked = $('show').checked = growing = leafy = showing = true;
+  $('center').checked = fromCenter = false;
 }
 defaults();
 
