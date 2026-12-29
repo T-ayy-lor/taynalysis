@@ -159,7 +159,13 @@ class Knockout:
 
     def next_generation(self):
         weights = [b.fitness for b in self.birds]
-        first = self.rnd.choices(self.birds, weights, k=POPULATION)
+        # every raider still in keeps at least a fifth of an even share, bred from their own birds, so nobody runs out
+        least, first = max(1, POPULATION // len(self.field) // 5), []
+        for team in self.field:
+            own = [b for b in self.birds if b.team == team]
+            first += self.rnd.choices(own, [b.fitness for b in own], k=least)
+        first += self.rnd.choices(self.birds, weights, k=POPULATION - len(first))
+        self.rnd.shuffle(first)
         second = self.rnd.choices(self.birds, weights, k=POPULATION)
         # a child has the first parent's raider
         self.birds = [Bird(a.brain.child(b.brain, self.rnd), a.team) for a, b in zip(first, second)]

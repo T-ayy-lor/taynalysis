@@ -53,10 +53,10 @@ function draw() {
   }
   nameTags.show(birds);
 
-  // the winner is called out for the first minute of the next knockout
+  // the winner is called out for the first 10 seconds of the next knockout
   let into = step % (ROUNDS * ROUND_STEPS);
   let last = state.winners.last;
-  if (last && last[0] === Math.floor(step / (ROUNDS * ROUND_STEPS)) - 1 && into < 60 * STEPS_PER_SECOND) {
+  if (last && last[0] === Math.floor(step / (ROUNDS * ROUND_STEPS)) - 1 && into < 10 * STEPS_PER_SECOND) {
     showWinner(RAIDERS[last[1]]);
   }
   showNumbers(state, into);
