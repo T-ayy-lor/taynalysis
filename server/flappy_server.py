@@ -8,6 +8,7 @@ next generation, so every generation ends.
 
 GET /api/flappy              the last 3 seconds, to tune in
 GET /api/flappy?after=STEP   everything since that step (the page asks once a second)
+PUT /api/flappy              start over from generation 1 (only the overall wins and bests stay), for everybody (the page's restart button)
 
 The brains, wins and records are saved after every generation, so a restart goes on with the next one.
 """
@@ -115,6 +116,8 @@ class Game:
         self.generation = saved.get('generation', 1)
         self.wins = saved.get('wins') or [0] * RAIDERS
         self.best = saved.get('best') or [0] * RAIDERS            # each raider's most pipes in one generation
+        # the same two, but they stay when somebody restarts the game
+        self.overall = saved.get('overall') or {'wins': list(self.wins), 'best': list(self.best)}
         self.last = saved.get('last')                             # who won the last generation
         self.pipes = [Pipe(self.rnd, WIDTH)]
         self.leader = []
@@ -123,7 +126,7 @@ class Game:
     def saved(self):
         """Everything a restart needs. The brains are the ones this generation started with."""
         return {'generation': self.generation, 'wins': self.wins, 'best': self.best, 'last': self.last,
-                'brains': [b.brain.weights for b in self.birds]}
+                'overall': self.overall, 'brains': [b.brain.weights for b in self.birds]}
 
     def start(self, brains):
         places = list(range(RAIDERS))
@@ -164,8 +167,12 @@ class Game:
         # the last one flying; if the last few died in the same moment, whoever got furthest
         winner = max(self.leader, key=lambda b: b.flown)
         raider = self.birds.index(winner)
-        if self.score: self.wins[raider] += 1                     # nobody wins when everyone crashed into the first pipe
-        for i, b in enumerate(self.birds): self.best[i] = max(self.best[i], b.points)
+        if self.score:                                            # nobody wins when everyone crashed into the first pipe
+            self.wins[raider] += 1
+            self.overall['wins'][raider] += 1
+        for i, b in enumerate(self.birds):
+            self.best[i] = max(self.best[i], b.points)
+            self.overall['best'][i] = max(self.overall['best'][i], b.points)
         self.last = [raider, self.score] if self.score else None
         top = sorted(self.birds, key=lambda b: -b.flown)[:PARENTS]
         brains = [b.brain if b is top[0] else self.rnd.choice(top).brain.child(self.rnd) for b in self.birds]
@@ -190,7 +197,7 @@ class Broadcast:
         if game.changed:
             game.changed = False
             state = json.dumps({'generation': game.generation, 'score': game.score, 'wins': game.wins, 'best': game.best,
-                                'last': game.last, 'x': [b.x for b in game.birds]}, separators=(',', ':'))
+                                'overall': game.overall, 'last': game.last, 'x': [b.x for b in game.birds]}, separators=(',', ':'))
         pipes = ','.join(f'{p.x:.1f},{p.top:.0f}' for p in game.pipes)
         birds = ','.join(f'{i},{b.y:.0f}' for i, b in enumerate(game.birds) if b.alive)
         with self.lock:
@@ -220,9 +227,10 @@ def load(path):
     try:
         with open(path) as f: saved = json.load(f)
         size = (INPUTS + 1) * HIDDEN + (HIDDEN + 1) * 2
-        good = (len(saved['brains']) == len(saved['wins']) == len(saved['best']) == RAIDERS
+        overall = saved.get('overall') or {'wins': saved['wins'], 'best': saved['best']}      # games saved before there was one
+        good = (len(saved['brains']) == len(saved['wins']) == len(saved['best']) == len(overall['wins']) == len(overall['best']) == RAIDERS
                 and all(len(b) == size and all(isinstance(w, (int, float)) for w in b) for b in saved['brains'])
-                and all(isinstance(n, int) for n in [*saved['wins'], *saved['best'], saved['generation']])
+                and all(isinstance(n, int) for n in [*saved['wins'], *saved['best'], *overall['wins'], *overall['best'], saved['generation']])
                 and (saved['last'] is None or len(saved['last']) == 2 and 0 <= saved['last'][0] < RAIDERS))
         if not good: raise ValueError('not a saved game')
         return saved
@@ -240,6 +248,9 @@ def save(path, game):
     except OSError as e: print('game not saved:', e, file=sys.stderr, flush=True)
 
 
+RESTART = threading.Event()
+
+
 def run():
     game = Game(load(STATE_FILE) if STATE_FILE else None)
     step = int(time.time() * RATE)
@@ -249,6 +260,12 @@ def run():
         if behind < FRAME:
             time.sleep((FRAME - behind) / RATE)
             continue
+        if RESTART.is_set():
+            RESTART.clear()
+            if STATE_FILE:
+                save(STATE_FILE + '.before-restart', game)            # the game that was, just in case
+            game = Game({'overall': game.overall})
+            if STATE_FILE: save(STATE_FILE, game)
         for _ in range(FRAME):
             if game.next() and STATE_FILE: save(STATE_FILE, game)
         step += FRAME
@@ -266,6 +283,12 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError: after = 0
         body = BROADCAST.since(after)
         self.reply(200 if body else 503, body or b'{"error":"starting"}')
+
+    def do_PUT(self):
+        self.close_connection = True
+        if urlsplit(self.path).path != '/api/flappy': return self.reply(404, b'{"error":"not found"}')
+        RESTART.set()
+        self.reply(200, b'{"ok":true}')
 
     def reply(self, code, body):
         self.send_response(code)

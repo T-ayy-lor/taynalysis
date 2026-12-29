@@ -1,14 +1,11 @@
 // the race runs on the server (server/flappy_server.py); this page only shows it. it asks once a second for the latest pictures,
 // 20 for every second of the race, and shows them a moment later so there's always a next one to move toward
 const STEPS_PER_SECOND = 60;
-const ROUND_STEPS = 36 * 60 * STEPS_PER_SECOND;
-const FIELD = [23, 12, 6, 4, 2, 1];   // raiders in each round, and the winner
-const ROUNDS = FIELD.length - 1;
 const DELAY = 1.7 * STEPS_PER_SECOND;
 
 const live = {
-  frames: [],        // [step, state number, [pipe x, top, ...], [bird, y, ...]]
-  states: {},        // round, generation, score, points... by number
+  frames: [],        // [step, state number, pipe speed, [pipe x, top, ...], [bird, y, ...]]
+  states: {},        // generation, score, wins... by number
   ahead: null,       // the server's step minus this browser's clock
   heard: -Infinity,  // when the last answer came
 
@@ -65,21 +62,28 @@ const live = {
     while (i > 0 && this.frames[i][0] > now) {
       i--;
     }
-    let [step, number, pipes, birds] = this.frames[i];
+    let [step, number, speed, pipes, birds] = this.frames[i];
     let next = this.frames[i + 1];
+    // after a gap (the server restarted) there's nothing in between to show
+    if (next && next[0] - step > 3) {
+      next = undefined;
+    }
     let state = this.states[number];
+    if (!state) {
+      return null;
+    }
 
-    // in between two pictures: pipes move 2 a step, birds go straight to where they are next
+    // in between two pictures: pipes move at their speed, birds go straight to where they are next
     let passed = next ? constrain(now - step, 0, next[0] - step) : 0;
     let then = {};
-    if (next && this.states[next[1]].generation === state.generation && this.states[next[1]].round === state.round) {
-      for (let k = 0; k < next[3].length; k += 2) {
-        then[next[3][k]] = next[3][k + 1];
+    if (next && this.states[next[1]] && this.states[next[1]].generation === state.generation) {
+      for (let k = 0; k < next[4].length; k += 2) {
+        then[next[4][k]] = next[4][k + 1];
       }
     }
     let picture = { step, state, pipes: [], birds: new Map() };
     for (let k = 0; k < pipes.length; k += 2) {
-      picture.pipes.push({ x: pipes[k] - 2 * passed, top: pipes[k + 1] });
+      picture.pipes.push({ x: pipes[k] - speed * passed, top: pipes[k + 1] });
     }
     for (let k = 0; k < birds.length; k += 2) {
       let y = birds[k + 1];

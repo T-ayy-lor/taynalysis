@@ -1,6 +1,7 @@
 class Bird {
     constructor(team) {
-        this.x = 100;
+        // everyone has their own place in the flock, the race says where
+        this.x = 0;
         this.y = height/2;
         this.alive = true;
 

@@ -29,21 +29,11 @@ h1+h2{margin-top:14px;text-align:center}
 .panel>p{margin:2px 0 10px;color:var(--muted);font-size:15px;line-height:20px}
 /* ranked down each column */
 #board{display:grid;grid-template:repeat(6,auto)/repeat(4,minmax(0,1fr));grid-auto-flow:column;column-gap:22px;margin:0;padding:0;list-style:none}
-#board li,#wins li{display:flex;align-items:center;gap:7px;height:29px;border-top:1px solid var(--line);font-size:15px}
-#board i,#wins i{flex:none;width:10px;height:10px;border-radius:50%}
-#board span,#wins span{font-weight:600}
-#board small,#wins small{margin-left:auto;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
-#board b,#wins b{min-width:28px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
-#stats em{font-style:normal}
-.panel>p b{color:var(--good)}
-#last-name{font-weight:700}
-#wins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:22px;margin:0;padding:0;list-style:none}
-#board .through b{color:var(--good)}
-#wins b{margin-left:auto}
-#board .extinct i,#board .extinct span{opacity:.45}
-#board .out{opacity:.35}
-#board .out span{text-decoration:line-through}
-#board .out b{display:none}
+#board li{display:flex;align-items:center;gap:7px;height:29px;border-top:1px solid var(--line);font-size:15px}
+#board i{flex:none;width:10px;height:10px;border-radius:50%}
+#board span{font-weight:600}
+#board small{margin-left:auto;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+#board b{min-width:28px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
 @media (max-width:800px){
   .wrap{padding:43px 0 40px}
   h1+h2{margin-top:12px}
@@ -56,16 +46,15 @@ h1+h2{margin-top:14px;text-align:center}
   #board{grid-template:repeat(12,auto)/repeat(2,minmax(0,1fr));column-gap:14px}
   #stats p{display:block;padding:8px 0 9px 9px;font-size:13px;line-height:18px}
   #stats span{display:block}
-  #wins{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
-  #board li,#wins li{gap:5px;font-size:14px}
-  #board small,#wins small{font-size:12px}
-  #board b,#wins b{min-width:22px}
+  #board li{gap:5px;font-size:14px}
+  #board small{font-size:12px}
+  #board b{min-width:22px}
 }
 @media (max-width:389px){
-  #board,#wins{column-gap:10px}
-  #board li,#wins li{gap:4px;font-size:13px}
-  #board small,#wins small{font-size:11px}
-  #board b,#wins b{min-width:18px}
+  #board{column-gap:12px}
+  #board li{gap:4px;font-size:13px}
+  #board small{font-size:11px}
+  #board b{min-width:18px}
 }
 </style>
 </head>
@@ -73,25 +62,20 @@ h1+h2{margin-top:14px;text-align:center}
 <div class="wrap">
   <h1><a href="../"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
   <h2>flappy raiders</h2>
-  <p class="about">i first made this with <a href="https://ml5js.org/" target="_blank" rel="noopener">ml5.js</a>: our 23 raiders, as 115 birds, teach themselves to play. every bird has its own small neural network. when the last bird dies, the ones that lasted longest are the likeliest parents of the next generation.</p>
+  <p class="about">i first made this with <a href="https://ml5js.org/" target="_blank" rel="noopener">ml5.js</a>: our 23 raiders, one bird each, teach themselves to play. every bird has its own small neural network. when the last bird dies, everyone comes back with a slightly changed copy of one of the best birds' networks.</p>
   <div id="game">
     <div id="stage"></div>
     <div id="stats">
-      <p>round <span id="round">–</span></p>
-      <p>generation <span id="generation">0</span></p>
-      <p>score <span id="score">0</span></p>
-      <p><em id="clock-label">next cut</em> <span id="clock">–</span></p>
+      <p>generation <span id="generation">–</span></p>
+      <p>flying <span id="flying">–</span></p>
+      <p>score <span id="score">–</span></p>
+      <p>record <span id="record">–</span></p>
     </div>
   </div>
   <section id="scores" class="panel">
     <h3>scoreboard</h3>
-    <p>a point for every pipe a raider's bird gets past. the fewest points are out: 23 raiders, then 12, 6, 4, and a final. a winner at 11:30 PM Eastern on raid nights, and a new knockout every 3 hours. <b>green</b> is going through for now, × is how many are still flying, and a tie goes to whoever flew longer.</p>
+    <p>the last bird flying wins the generation. every pipe makes the next ones faster. the big number is wins, the small one is the most pipes a raider has passed in one go.</p>
     <ol id="board"></ol>
-  </section>
-  <section id="winners" class="panel" hidden>
-    <h3>knockouts won</h3>
-    <p id="last">last winner: <span id="last-name"></span>, <span id="last-time"></span></p>
-    <ol id="wins"></ol>
   </section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
