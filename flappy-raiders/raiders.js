@@ -52,26 +52,10 @@ class Scoreboard {
   }
 }
 
-// names beside the birds, one per raider, where there's room. a name goes up once its place has been free for a moment, and only
-// comes down when its bird dies or it's been on top of another name for a while, so names never blink
+// every bird's name, always. names that would end up on top of each other push each other up and down, with a thin line to the bird
 class NameTags {
   constructor() {
-    this.tags = new Map();    // raider -> when it started to overlap an older name, 0 if it doesn't
-    this.free = new Map();    // raider -> since when there's been room
-  }
-
-  clear() {
-    this.tags.clear();
-    this.free.clear();
-  }
-
-  y(bird) {
-    return constrain(bird.y, 8, height - 8);
-  }
-
-  overlap(a, b, room) {
-    let [left, right] = a.x < b.x ? [a, b] : [b, a];
-    return abs(this.y(a) - this.y(b)) < room && right.x - textWidth(RAIDERS[right.team].name) < left.x + 4;
+    this.y = RAIDERS.map(() => height / 2);
   }
 
   show(birds) {
@@ -79,41 +63,55 @@ class NameTags {
     textStyle(BOLD);
     textSize(13);
     textAlign(RIGHT, CENTER);
-    let now = millis();
-
-    let older = [];
-    for (let [team, since] of this.tags) {
-      let bird = birds[team];
-      let crowded = older.some(b => this.overlap(b, bird, 9));
-      if (!bird.alive || (crowded && since && now - since > 800)) {
-        this.tags.delete(team);
-        this.free.delete(team);
-        continue;
+    let tags = birds.filter(bird => bird.alive).map(bird => {
+      let right = bird.x - 13;
+      let goal = constrain(bird.y, 8, height - 8);
+      return { bird, right, left: right - textWidth(RAIDERS[bird.team].name), y: lerp(this.y[bird.team], goal, 0.25) };
+    });
+    const ROOM = 13;
+    for (let round = 0; round < 40; round++) {
+      let moved = false;
+      tags.sort((a, b) => a.y - b.y || a.bird.team - b.bird.team);
+      for (let i = 0; i < tags.length; i++) {
+        for (let j = i + 1; j < tags.length && tags[j].y - tags[i].y < ROOM - 0.1; j++) {
+          let [a, b] = [tags[i], tags[j]];
+          if (a.left < b.right + 4 && b.left < a.right + 4) {
+            let push = (ROOM - (b.y - a.y)) / 2;
+            a.y -= push;
+            b.y += push;
+            moved = true;
+          }
+        }
       }
-      this.tags.set(team, crowded ? since || now : 0);
-      older.push(bird);
+      for (let tag of tags) {
+        tag.y = constrain(tag.y, 8, height - 8);
+      }
+      if (!moved) {
+        break;
+      }
     }
 
+    for (let { bird, right, y } of tags) {
+      let color = RAIDERS[bird.team].color;
+      this.y[bird.team] = y;
+      let there = constrain(bird.y, 0, height);
+      if (abs(there - y) > 6) {
+        stroke(color + '99');
+        strokeWeight(1);
+        line(right + 2, y, bird.x, there);
+      }
+    }
     for (let bird of birds) {
-      if (!bird.alive || this.tags.has(bird.team)) {
-        continue;
-      }
-      if (older.some(b => this.overlap(b, bird, 14))) {
-        this.free.delete(bird.team);
-      } else if (!this.free.has(bird.team)) {
-        this.free.set(bird.team, now);
-      } else if (now - this.free.get(bird.team) > 400) {
-        this.tags.set(bird.team, 0);
-        older.push(bird);
+      if (bird.alive) {
+        bird.show();
       }
     }
-
     // a dark edge keeps names readable over pipes
     stroke(0);
     strokeWeight(3);
-    for (let bird of older) {
+    for (let { bird, right, y } of tags) {
       fill(RAIDERS[bird.team].color);
-      text(RAIDERS[bird.team].name, bird.x - 13, this.y(bird));
+      text(RAIDERS[bird.team].name, right, y);
     }
     noStroke();
   }

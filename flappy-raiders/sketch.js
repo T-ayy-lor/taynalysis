@@ -2,6 +2,7 @@ let birds = [];
 let generationShown;
 let generationStart;
 let scoreboard;
+let overall;
 let nameTags;
 let elem = {};
 
@@ -12,6 +13,7 @@ function setup() {
     elem[id] = document.getElementById(id);
   }
   scoreboard = new Scoreboard(document.getElementById('board'));
+  overall = new Scoreboard(document.getElementById('overall'));
   nameTags = new NameTags();
   live.listen();
 }
@@ -34,7 +36,6 @@ function draw() {
     generationShown = state.generation;
     generationStart = step;
     birds = RAIDERS.map((_, raider) => new Bird(raider));
-    nameTags.clear();
   }
   birds.forEach((bird, i) => {
     bird.x = state.x[i];
@@ -46,11 +47,6 @@ function draw() {
 
   for (let { x, top } of picture.pipes) {
     new Pipe(x, top).show();
-  }
-  for (let bird of birds) {
-    if (bird.alive) {
-      bird.show();
-    }
   }
   nameTags.show(birds);
 
@@ -64,6 +60,9 @@ function draw() {
   write('flying', birds.filter(bird => bird.alive).length);
   write('record', Math.max(state.score, ...state.best));
   scoreboard.show(state);
+  if (state.overall) {
+    overall.show(state.overall);
+  }
 }
 
 function write(id, text) {

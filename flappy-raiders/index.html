@@ -24,16 +24,23 @@ h1+h2{margin-top:14px;text-align:center}
 #stats p{display:flex;align-items:baseline;justify-content:space-between;margin:0;padding:11px 17px;color:var(--muted);font-size:16px;line-height:26px}
 #stats p+p{border-left:1px solid var(--line)}
 #stats span{font:700 22px/26px var(--f-display);color:var(--ink);font-variant-numeric:tabular-nums}
-.panel{margin-top:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:14px 17px 12px}
-.panel h3{margin:0;font:700 20px/24px var(--f-display)}
-.panel>p{margin:2px 0 10px;color:var(--muted);font-size:15px;line-height:20px}
-/* ranked down each column */
-#board{display:grid;grid-template:repeat(6,auto)/repeat(4,minmax(0,1fr));grid-auto-flow:column;column-gap:22px;margin:0;padding:0;list-style:none}
-#board li{display:flex;align-items:center;gap:7px;height:29px;border-top:1px solid var(--line);font-size:15px}
-#board i{flex:none;width:10px;height:10px;border-radius:50%}
-#board span{font-weight:600}
-#board small{margin-left:auto;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
-#board b{min-width:28px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+#again{margin:12px 0 0;text-align:center}
+#again button{padding:6px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--muted);font:600 15px/22px 'Source Sans 3',sans-serif;cursor:pointer}
+#again button:hover{color:var(--ink)}
+#again button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#again button.sure{color:var(--ink);border-color:var(--accent)}
+.how{max-width:640px;margin:14px auto 0;color:var(--muted);font-size:15px;line-height:20px;text-align:center;text-wrap:balance}
+#boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.panel{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:14px 17px 8px}
+.panel h3{display:flex;align-items:baseline;gap:7px;margin:0 0 8px;font:700 20px/24px var(--f-display)}
+.board{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.board li{display:flex;align-items:center;gap:7px;height:29px;border-top:1px solid var(--line);font-size:15px}
+.board i{flex:none;width:10px;height:10px;border-radius:50%}
+.board span{font-weight:600}
+.panel small,.panel b{width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.panel small{margin-left:auto;font-size:13px;color:var(--dim)}
+.board b{color:var(--ink)}
+.panel h3 small,.panel h3 b{font:400 13px/18px 'Source Sans 3',sans-serif;color:var(--dim)}
 @media (max-width:800px){
   .wrap{padding:43px 0 40px}
   h1+h2{margin-top:12px}
@@ -43,18 +50,28 @@ h1+h2{margin-top:14px;text-align:center}
 /* phones: the same game, zoomed in on its left side, where the birds are */
 @media (max-width:560px){
   #stage{aspect-ratio:420/325}
-  #board{grid-template:repeat(12,auto)/repeat(2,minmax(0,1fr));column-gap:14px}
+  #boards{gap:10px}
+  .panel{padding:12px 10px 6px}
   #stats p{display:block;padding:8px 0 9px 9px;font-size:13px;line-height:18px}
   #stats span{display:block}
-  #board li{gap:5px;font-size:14px}
-  #board small{font-size:12px}
-  #board b{min-width:22px}
+  .board li{gap:5px;font-size:14px}
+  .panel h3{gap:5px}
+  .panel small,.panel b{width:27px}
+}
+/* the names are in class colors already */
+@media (max-width:430px){
+  .board i{display:none}
 }
 @media (max-width:389px){
-  #board{column-gap:12px}
-  #board li{gap:4px;font-size:13px}
-  #board small{font-size:11px}
-  #board b{min-width:18px}
+  #boards{gap:8px}
+  .panel{padding:12px 8px 6px}
+  .board li{gap:4px;font-size:13px}
+  .panel small,.panel b{width:24px}
+  .panel small{font-size:12px}
+}
+@media (max-width:340px){
+  .panel h3{font-size:18px}
+  .board li{font-size:12px}
 }
 </style>
 </head>
@@ -72,11 +89,18 @@ h1+h2{margin-top:14px;text-align:center}
       <p>record <span id="record">–</span></p>
     </div>
   </div>
-  <section id="scores" class="panel">
-    <h3>scoreboard</h3>
-    <p>the last bird flying wins the generation. every pipe makes the next ones faster. the big number is wins, the small one is the most pipes a raider has passed in one go.</p>
-    <ol id="board"></ol>
-  </section>
+  <p id="again"><button id="restart" type="button">restart</button></p>
+  <p class="how">the last bird flying wins the generation. every pipe makes the next ones faster. best is the most pipes a raider has passed in one go.</p>
+  <div id="boards">
+    <section class="panel">
+      <h3>current <small>best</small> <b>wins</b></h3>
+      <ol id="board" class="board"></ol>
+    </section>
+    <section class="panel">
+      <h3>overall <small>best</small> <b>wins</b></h3>
+      <ol id="overall" class="board"></ol>
+    </section>
+  </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
 <script src="raiders.js"></script>
@@ -84,5 +108,6 @@ h1+h2{margin-top:14px;text-align:center}
 <script src="bird.js"></script>
 <script src="pipe.js"></script>
 <script src="sketch.js"></script>
+<script src="restart.js"></script>
 </body>
 </html>
