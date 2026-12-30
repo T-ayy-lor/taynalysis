@@ -4,10 +4,12 @@ const STEPS_PER_SECOND = 60;
 const DELAY = 1.7 * STEPS_PER_SECOND;
 
 const live = {
-  frames: [],        // [step, state number, pipe speed, [pipe x, top, ...], [bird, y, ...]]
+  frames: [],        // [step, state number, pipe speed, [pipe x, top, ...], [bird, y, ...], [birds that jumped]]
   states: {},        // generation, score, wins... by number
   ahead: null,       // the server's step minus this browser's clock
   heard: -Infinity,  // when the last answer came
+  eager: false,      // the admin's page asks every second between races too, so the button answers right away
+  rest: null,        // between races: { next: when the next one starts, tables }
 
   clock() {
     return performance.now() * STEPS_PER_SECOND / 1000;
@@ -26,11 +28,14 @@ const live = {
       // the next try is a second away
     }
     clearTimeout(timer);
-    setTimeout(() => this.listen(), 1000);
+    // between races there's nothing to miss, except the start
+    let wait = this.rest && this.left() > 15 && !this.eager ? 5000 : 1000;
+    setTimeout(() => this.listen(), wait);
   },
 
   take(news) {
     this.heard = performance.now();
+    this.rest = 'next' in news ? { next: news.next, tables: news.tables } : null;
     // the quickest answer so far tells the time best. a big jump means the computer slept or the server restarted
     let ahead = news.step - this.clock();
     if (this.ahead === null || ahead > this.ahead || ahead < this.ahead - 5 * STEPS_PER_SECOND) {
@@ -45,6 +50,16 @@ const live = {
         delete this.states[number];
       }
     }
+  },
+
+  // seconds until the next race, by the server's clock
+  left() {
+    return this.rest.next - (this.clock() + this.ahead) / STEPS_PER_SECOND;
+  },
+
+  // the race is over, and its last pictures have been shown
+  resting() {
+    return this.rest && (!this.frames.length || this.now() > this.frames[this.frames.length - 1][0]);
   },
 
   // the step on screen
@@ -81,13 +96,20 @@ const live = {
         then[next[4][k]] = next[4][k + 1];
       }
     }
-    let picture = { step, state, pipes: [], birds: new Map() };
+    let picture = { step, state, speed, pipes: [], birds: new Map(), jumps: new Set() };
     for (let k = 0; k < pipes.length; k += 2) {
       picture.pipes.push({ x: pipes[k] - speed * passed, top: pipes[k + 1] });
     }
     for (let k = 0; k < birds.length; k += 2) {
       let y = birds[k + 1];
       picture.birds.set(birds[k], birds[k] in then ? lerp(y, then[birds[k]], passed / (next[0] - step)) : y);
+    }
+    // who pressed jump in the last fifth of a second
+    for (let j = i; j >= 0 && this.frames[j][0] > now - 12; j--) {
+      let then = this.states[this.frames[j][1]];
+      if (then && then.generation === state.generation) {
+        (this.frames[j][5] || []).forEach(bird => picture.jumps.add(bird));
+      }
     }
     return picture;
   }

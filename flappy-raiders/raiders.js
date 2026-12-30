@@ -25,94 +25,83 @@ const RAIDERS = [
   { name: 'Yuña', color: '#ffffff' },   // priest
 ];
 
-// a win for the last one flying in a generation, and the most pipes a raider ever got past in one
+// a win for the last one flying in a generation, and the most pipes a raider ever got past in one. a click on a column title sorts
+// by it, another click turns it around
 class Scoreboard {
   constructor(list) {
+    this.list = list;
     this.teams = RAIDERS.map(({ name, color }) => {
       let row = document.createElement('li');
       row.innerHTML = `<i style="background:${color}"></i><span style="color:${color}">${name}</span><small></small><b></b>`;
       list.append(row);
       return { row, best: row.querySelector('small'), wins: row.querySelector('b') };
     });
+
+    // a refresh keeps the sorting
+    this.sort = { by: 'wins', up: false };
+    try {
+      this.sort = JSON.parse(sessionStorage.getItem('flappy-sort-' + list.id)) || this.sort;
+    } catch (e) {}
+    this.titles = [...list.parentElement.querySelectorAll('button')];
+    for (let title of this.titles) {
+      title.onclick = () => {
+        let by = title.dataset.by;
+        // numbers start with the highest, names with a
+        this.sort = { by, up: this.sort.by === by ? !this.sort.up : by === 'name' };
+        try {
+          sessionStorage.setItem('flappy-sort-' + list.id, JSON.stringify(this.sort));
+        } catch (e) {}
+        this.order();
+      };
+    }
+    this.show({ wins: RAIDERS.map(() => 0), best: RAIDERS.map(() => 0) });
   }
 
-  // writes only what changed. most wins first, a tie goes to the better best
+  // writes only what changed
   show({ wins, best }) {
     if (this.shown === wins + ' ' + best) {
       return;
     }
     this.shown = wins + ' ' + best;
+    this.numbers = { wins, best };
+    this.teams.forEach((team, i) => {
+      team.best.innerText = best[i];
+      team.wins.innerText = wins[i];
+    });
+    this.order();
+  }
+
+  // a tie goes to more wins, then the better best
+  order() {
+    let { wins, best } = this.numbers;
+    let { by, up } = this.sort;
+    let name = (a, b) => RAIDERS[a].name.localeCompare(RAIDERS[b].name);
+    let compare = by === 'name' ? name : (a, b) => this.numbers[by][a] - this.numbers[by][b];
     RAIDERS.map((_, i) => i)
-      .sort((a, b) => wins[b] - wins[a] || best[b] - best[a] || a - b)
+      .sort((a, b) => (up ? 1 : -1) * compare(a, b) || wins[b] - wins[a] || best[b] - best[a] || a - b)
       .forEach((i, rank) => {
         this.teams[i].row.style.order = rank;
-        this.teams[i].best.innerText = best[i];
-        this.teams[i].wins.innerText = wins[i];
       });
+    for (let title of this.titles) {
+      title.dataset.sorted = title.dataset.by !== by ? '' : up ? 'up' : 'down';
+    }
   }
 }
 
-// every bird's name, always. names that would end up on top of each other push each other up and down, with a thin line to the bird
-class NameTags {
-  constructor() {
-    this.y = RAIDERS.map(() => height / 2);
-  }
-
-  show(birds) {
-    textFont('Source Sans 3');
-    textStyle(BOLD);
-    textSize(13);
-    textAlign(RIGHT, CENTER);
-    let tags = birds.filter(bird => bird.alive).map(bird => {
-      let right = bird.x - 13;
-      let goal = constrain(bird.y, 8, height - 8);
-      return { bird, right, left: right - textWidth(RAIDERS[bird.team].name), y: lerp(this.y[bird.team], goal, 0.25) };
-    });
-    const ROOM = 13;
-    for (let round = 0; round < 40; round++) {
-      let moved = false;
-      tags.sort((a, b) => a.y - b.y || a.bird.team - b.bird.team);
-      for (let i = 0; i < tags.length; i++) {
-        for (let j = i + 1; j < tags.length && tags[j].y - tags[i].y < ROOM - 0.1; j++) {
-          let [a, b] = [tags[i], tags[j]];
-          if (a.left < b.right + 4 && b.left < a.right + 4) {
-            let push = (ROOM - (b.y - a.y)) / 2;
-            a.y -= push;
-            b.y += push;
-            moved = true;
-          }
-        }
-      }
-      for (let tag of tags) {
-        tag.y = constrain(tag.y, 8, height - 8);
-      }
-      if (!moved) {
-        break;
-      }
-    }
-
-    for (let { bird, right, y } of tags) {
-      let color = RAIDERS[bird.team].color;
-      this.y[bird.team] = y;
-      let there = constrain(bird.y, 0, height);
-      if (abs(there - y) > 6) {
-        stroke(color + '99');
-        strokeWeight(1);
-        line(right + 2, y, bird.x, there);
-      }
-    }
-    for (let bird of birds) {
-      if (bird.alive) {
-        bird.show();
-      }
-    }
-    // a dark edge keeps names readable over pipes
-    stroke(0);
-    strokeWeight(3);
-    for (let { bird, right, y } of tags) {
+// every flying bird's name, always, right beside its bird
+function showNames(birds) {
+  textFont('Source Sans 3');
+  textStyle(BOLD);
+  textSize(13);
+  textAlign(RIGHT, CENTER);
+  // a dark edge keeps names readable over pipes
+  stroke(0);
+  strokeWeight(3);
+  for (let bird of birds) {
+    if (bird.alive) {
       fill(RAIDERS[bird.team].color);
-      text(RAIDERS[bird.team].name, right, y);
+      text(RAIDERS[bird.team].name, bird.x - 13, constrain(bird.y, 8, height - 8));
     }
-    noStroke();
   }
+  noStroke();
 }

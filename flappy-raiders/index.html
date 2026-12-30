@@ -11,28 +11,37 @@
 <link rel="stylesheet" href="../home.css">
 <style>
 .wrap{width:min(802px,100% - 40px);padding:62px 0 44px}
-h1+h2{margin-top:14px;text-align:center}
+h1+h2{margin-top:10px;text-align:center}
 .about{max-width:640px;margin:7px auto 0;color:var(--muted);text-align:center;text-wrap:balance}
+/* the home page's poll button (home.css) */
+.poll{width:fit-content;margin:19px auto 0}
 .about a{color:#7AA9F0;text-decoration:underline;text-underline-offset:2px;border-radius:2px;white-space:nowrap}
 .about a:visited{color:#B394EE}
 .about a:hover{color:var(--ink)}
 .about a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#game{margin-top:34px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+#game{margin-top:22px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
 #stage{aspect-ratio:800/325;background:#000}
 #stage canvas{display:block;width:100%!important;height:100%!important;object-fit:cover;object-position:left}
-#stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+#stats{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line)}
 #stats p{display:flex;align-items:baseline;justify-content:space-between;margin:0;padding:11px 17px;color:var(--muted);font-size:16px;line-height:26px}
 #stats p+p{border-left:1px solid var(--line)}
 #stats span{font:700 22px/26px var(--f-display);color:var(--ink);font-variant-numeric:tabular-nums}
-#again{margin:12px 0 0;text-align:center}
-#again button{padding:6px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--muted);font:600 15px/22px 'Source Sans 3',sans-serif;cursor:pointer}
-#again button:hover{color:var(--ink)}
-#again button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#again button.sure{color:var(--ink);border-color:var(--accent)}
-.how{max-width:640px;margin:14px auto 0;color:var(--muted);font-size:15px;line-height:20px;text-align:center;text-wrap:balance}
-#boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+#under{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 20px;min-height:44px;padding:4px 17px;border-top:1px solid var(--line);color:var(--muted)}
+#under label{display:flex;align-items:center;gap:12px;height:35px;font-size:16px;white-space:nowrap;cursor:pointer}
+/* the home page's switch */
+#under [role=switch]{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:34px;height:20px;margin:0;border-radius:10px;background:var(--line);cursor:pointer;transition:background .15s}
+#under [role=switch]::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+#under [role=switch]:checked{background:var(--accent)}
+#under [role=switch]:checked::before{background:var(--panel);transform:translateX(14px)}
+#under [role=switch]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#admin{margin:22px 0 0;text-align:center}
+#admin button{padding:6px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--muted);font:600 15px/22px 'Source Sans 3',sans-serif;cursor:pointer}
+#admin button:hover{color:var(--ink)}
+#admin button:disabled{opacity:.6;cursor:default}
+#admin button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px}
 .panel{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:14px 17px 8px}
-.panel h3{display:flex;align-items:baseline;gap:7px;margin:0 0 8px;font:700 20px/24px var(--f-display)}
+.panel h3{margin:0 0 4px;font:700 20px/24px var(--f-display)}
 .board{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .board li{display:flex;align-items:center;gap:7px;height:29px;border-top:1px solid var(--line);font-size:15px}
 .board i{flex:none;width:10px;height:10px;border-radius:50%}
@@ -40,23 +49,31 @@ h1+h2{margin-top:14px;text-align:center}
 .panel small,.panel b{width:44px;text-align:right;font-variant-numeric:tabular-nums}
 .panel small{margin-left:auto;font-size:13px;color:var(--dim)}
 .board b{color:var(--ink)}
-.panel h3 small,.panel h3 b{font:400 13px/18px 'Source Sans 3',sans-serif;color:var(--dim)}
+.cols{display:flex;margin:0;gap:7px}
+.cols button{width:44px;padding:2px 0 6px;border:0;background:none;color:var(--dim);font:400 13px/18px 'Source Sans 3',sans-serif;text-align:right;white-space:nowrap;cursor:pointer}
+.cols button:first-child{width:auto;margin-right:auto;text-align:left}
+.cols button:hover,.cols button[data-sorted=up],.cols button[data-sorted=down]{color:var(--ink)}
+.cols button[data-sorted=down]::after{content:"▾"}
+.cols button[data-sorted=up]::after{content:"▴"}
+.cols button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:3px}
 @media (max-width:800px){
   .wrap{padding:43px 0 40px}
   h1+h2{margin-top:12px}
   .about{font-size:16px}
-  #game{margin-top:20px}
-}
+  .poll{width:auto}
+  #stats{grid-template-columns:auto 1fr 1fr 1.3fr 1fr}
+  #stats p{display:block;padding:8px 6px 9px 8px;font-size:13px;line-height:18px}
+  #stats span{display:block}
+  #under{padding:4px 8px}
+  }
 /* phones: the same game, zoomed in on its left side, where the birds are */
 @media (max-width:560px){
   #stage{aspect-ratio:420/325}
   #boards{gap:10px}
   .panel{padding:12px 10px 6px}
-  #stats p{display:block;padding:8px 0 9px 9px;font-size:13px;line-height:18px}
-  #stats span{display:block}
   .board li{gap:5px;font-size:14px}
-  .panel h3{gap:5px}
-  .panel small,.panel b{width:27px}
+  .cols{gap:5px}
+  .panel small,.panel b,.cols button{width:34px}
 }
 /* the names are in class colors already */
 @media (max-width:430px){
@@ -66,8 +83,10 @@ h1+h2{margin-top:14px;text-align:center}
   #boards{gap:8px}
   .panel{padding:12px 8px 6px}
   .board li{gap:4px;font-size:13px}
-  .panel small,.panel b{width:24px}
+  .panel small,.panel b,.cols button{width:30px}
+  .cols button{font-size:12px}
   .panel small{font-size:12px}
+  #stats span{font-size:20px}
 }
 @media (max-width:340px){
   .panel h3{font-size:18px}
@@ -79,25 +98,31 @@ h1+h2{margin-top:14px;text-align:center}
 <div class="wrap">
   <h1><a href="../"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
   <h2>flappy raiders</h2>
-  <p class="about">i first made this with <a href="https://ml5js.org/" target="_blank" rel="noopener">ml5.js</a>: our 23 raiders, one bird each, teach themselves to play. every bird has its own small neural network. when the last bird dies, everyone comes back with a slightly changed copy of one of the best birds' networks.</p>
+  <p class="about">i made this using <a href="https://ml5js.org/" target="_blank" rel="noopener">ml5.js</a>: our 23 raiders, teaching each other to fly. each raider has its own neural network. when the last one falls, it's a wipe, and everyone comes back a little more like whoever did best.</p>
+  <a class="poll" id="pollBtn" aria-disabled="true" title="Not open yet">end of season availability poll</a>
   <div id="game">
     <div id="stage"></div>
     <div id="stats">
       <p>generation <span id="generation">–</span></p>
       <p>flying <span id="flying">–</span></p>
       <p>score <span id="score">–</span></p>
+      <p>speed <span id="speed">–</span></p>
       <p>record <span id="record">–</span></p>
     </div>
+    <div id="under">
+      <label title="Every bird's network is told five things: its height, how fast it's rising or falling, how far the next pipe is, where that pipe's gap starts, and how fast the pipes are. from that it decides to jump or not">bird brains<input type="checkbox" role="switch" autocomplete="off" id="hood"></label>
+    </div>
   </div>
-  <p id="again"><button id="restart" type="button">restart</button></p>
-  <p class="how">the last bird flying wins the generation. every pipe makes the next ones faster. best is the most pipes a raider has passed in one go.</p>
+  <p id="admin" hidden><button id="simulate" type="button">start a simulation</button></p>
   <div id="boards">
     <section class="panel">
-      <h3>current <small>best</small> <b>wins</b></h3>
+      <h3>tonight's score</h3>
+      <p class="cols"><button type="button" data-by="name">raider</button><button type="button" data-by="best">best</button><button type="button" data-by="wins">wins</button></p>
       <ol id="board" class="board"></ol>
     </section>
     <section class="panel">
-      <h3>overall <small>best</small> <b>wins</b></h3>
+      <h3>season's score</h3>
+      <p class="cols"><button type="button" data-by="name">raider</button><button type="button" data-by="best">best</button><button type="button" data-by="wins">wins</button></p>
       <ol id="overall" class="board"></ol>
     </section>
   </div>
@@ -107,7 +132,25 @@ h1+h2{margin-top:14px;text-align:center}
 <script src="live.js"></script>
 <script src="bird.js"></script>
 <script src="pipe.js"></script>
+<script src="hood.js"></script>
 <script src="sketch.js"></script>
-<script src="restart.js"></script>
+<script src="simulate.js"></script>
+<script>
+// the poll button works once the home page's switch is on (data/poll/settings.json), like the ones on the home and raids pages
+const pollButton = async () => {
+  let on = false;
+  try {
+    const answer = await fetch('../data/poll/settings.json?t=' + Date.now(), { cache: 'no-store' });
+    on = answer.ok && (await answer.json()).open === true;
+  } catch (e) {}
+  const button = document.getElementById('pollBtn');
+  if (on) button.href = '../poll';
+  else button.removeAttribute('href');
+  button.setAttribute('aria-disabled', String(!on));
+  button.title = on ? '' : 'Not open yet';
+};
+pollButton();
+setInterval(pollButton, 15000);
+</script>
 </body>
 </html>
