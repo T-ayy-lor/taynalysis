@@ -300,6 +300,12 @@
    "log": "WoWCombatLog-121726_202622.txt",
    "date": "12/17/2026",
    "updated": "2026-12-18T04:33:51+00:00"
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/activity/WoWCombatLog-123026_201905.json",
+   "log": "WoWCombatLog-123026_201905.txt",
+   "date": "12/30/2026",
+   "updated": "2026-12-31T02:58:15+00:00"
   }
  ]
 }

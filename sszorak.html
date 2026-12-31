@@ -1148,12 +1148,12 @@ function applyView(){
   flagIcons('sszorak', ['mapPull', 'tmpPull'].map(id => $(id)),
     el => { const p = DATA.pulls.find(p => String(p.n) === el.value); return p ? p.fk : null; }, applyView);
 }
-// ---- timeline: the chosen night's row (every night's with All nights), drawn by drawTimeline in shared.js ----
+// ---- timeline: every night goes in; drawTimeline (shared.js) shows one and folds the rest away ----
 function renderTimeline(){
-  const ns = nights(), shown = SITE.view === 'all' ? ns : ns.filter(n => n.key === (SITE.view || (ns[ns.length - 1] || {}).key));
+  const ns = nights();
   const selP = st.mapPull === st.tmpPull && DATA.pulls.find(p => String(p.n) === st.tmpPull);
   const mm = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  drawTimeline(shown.map(n => ({key: n.key, date: n.date, cur: SITE.view === n.key, logs: n.files.map(f => f.log),
+  drawTimeline(ns.map(n => ({key: n.key, date: n.date, cur: SITE.view === n.key, logs: n.files.map(f => f.log),
     pulls: n.files.flatMap(f => { const D = SITE.files[f.file]; return D ? (D.pulls || []).filter(p => showPull(flagKey(D, p))).map(p => ({key: D.log + '#' + p.n, date: p.date, clock: p.clock, tz: D.tz,
       dur: p.dur, kill: p.kill, diff: p.diff, title: `${mm(p.dur)} · ${p.live ? 'in progress' : p.kill ? 'kill' : p.hp != null ? `wipe at ${(p.hp * 100).toFixed(1)}%` : 'wipe'}`})) : []; })
       .sort((a, b) => a.clock.localeCompare(b.clock))})), {enc: ['3420'], name: 'Sszorak', diff: SITE.diff != null ? SITE.diff : TEAM.diff, sel: selP ? selP.key : null});

@@ -575,11 +575,10 @@ function renderGate(list){
   $('gateT').innerHTML = `<tr><th class="l fill">Player</th><th>Top stack</th><th>Died to it</th></tr>` + (rows.length ? rows.map(([n, r]) => `<tr><td class="l">${pname(n)}</td>${cell(r.top, r.top >= 3 ? 'bad' : 'meh')}${cell(r.died, 'bad')}</tr>`).join('') : blankRows(2, 1));
 }
 
-// ---- timeline: the chosen night's row (every night's with All nights), drawn by drawTimeline in shared.js ----
+// ---- timeline: every night goes in; drawTimeline (shared.js) shows one and folds the rest away ----
 function renderTimeline(ns){
-  const shown = SITE.view === 'all' ? ns : ns.filter(n => n.key === SITE.view);
   const sel = (viewPulls(ns).find(p => SCOPES.every(k => st.scope[k] === p.key)) || {}).key;
-  drawTimeline(shown.map(n => ({key: n.key, date: n.date, cur: SITE.view === n.key, logs: n.entries.map(e => e.log),
+  drawTimeline(ns.map(n => ({key: n.key, date: n.date, cur: SITE.view === n.key, logs: n.entries.map(e => e.log),
     pulls: n.pulls.map(p => ({key: p.key, date: p.date, clock: p.clock, tz: p.tz, dur: p.dur, kill: p.kill, diff: p.diff,
       title: `Pull ${p.seq} · ${mss(p.dur)} · ${p.live ? 'in progress' : p.kill ? 'kill' : 'wipe'}`}))})), {enc: ['3513'], name: "Kith'ix", diff: st.diff, sel});
   $('tl').querySelectorAll('.tlrow[data-n]').forEach(r => r.onclick = e => {

@@ -6,37 +6,28 @@ ever out: all 23 raiders have one bird in every generation. The last one flying 
 brain, everyone else gets a slightly changed copy of one of the best birds' brains. Every point makes the pipes faster, until the
 next generation, so every generation ends.
 
-It runs on raid nights only, Wednesday and Thursday 8:15 to 11:45 PM Eastern, and every Tuesday they
-start over from generation 1. Tonight's wins and bests stay up until midnight, the season's until the season ends. Outside those hours the page counts down to the next race.
+It never stops: one race, day and night, with one table that counts everything since generation 1. It runs at double speed: two of the
+game's steps every 60th of a second.
 
-GET /api/flappy              the last 3 seconds, to tune in
-GET /api/flappy?after=STEP   everything since that step (the page asks once a second)
-                             between races: when the next one starts, and the wins and bests
-PUT /api/flappy              the admin starts or stops a simulation between races, {"on": true or false}, with the site's editor key.
-                             it never counts for the tables, and stops 30 minutes before a race
+GET /api/flappy                      the last 3 seconds, to tune in
+GET /api/flappy?after=STEP&have=GEN  everything since that step (the page asks once a second), and the table when a generation newer
+                                     than the page has begun
 
-The brains, wins and bests are saved after every generation, so a restart during a race goes on with the next one.
+The brains and the table are saved once a minute and when the service stops, so a restart goes on with the same generation.
 """
-import datetime, hmac, json, os, random, sys, threading, time
+import json, os, random, signal, sys, threading, time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from zoneinfo import ZoneInfo
 
 STATE_FILE = os.environ.get('TAYNALYSIS_FLAPPY_STATE', '')
 PORT = int(os.environ.get('TAYNALYSIS_FLAPPY_PORT', '8788'))
-EDITOR_FILE = os.environ.get('TAYNALYSIS_EDITOR_FILE', '/etc/taynalysis/editor-key')
-EASTERN = ZoneInfo('America/New_York')
-RAID_DAYS = (2, 3)                         # Wednesday and Thursday
-NEW_WEEK = 1                               # Tuesday: everybody forgets everything, back to generation 1
-STARTS, ENDS = datetime.time(20, 15), datetime.time(23, 45)
-COUNTDOWN = 30 * 60                        # seconds before a race when an admin's simulation is stopped
-NO_RAID = {'2026-12-31'}                   # cancelled raid nights (the poll's list)
-NEW_SEASONS = ['2027-02-17']               # the season's wins and bests start over at midnight going into these dates
+SAVE_EVERY = 60                            # seconds
 clock = time.time
 WIDTH, HEIGHT = 800, 325
-RATE = 60                                  # steps a second
-FRAME = 3                                  # a picture every 3 steps, 20 a second; the page fills in between
+RATE = 60                                  # ticks a second
+PACE = 2                                   # the game's steps in every tick: double speed
+FRAME = 2                                  # a picture every 2 ticks, 30 a second; the page fills in between
 KEEP = 10 * RATE // FRAME                  # pictures kept: 10 seconds
 RAIDERS = 23                               # one bird each (the page's RAIDERS has the names)
 PARENTS = 5                                # the best birds of a generation, whose brains the next one gets
@@ -73,11 +64,16 @@ class Brain:
         self.bias = w[flap] - w[no]
         self.ready = [(*w[k * n:k * n + n], w[flap + 1 + k] - w[no + 1 + k]) for k in range(HIDDEN)]
 
-    def decide(self, a, b, c, d, e):
+    def aim(self, top, speed):
+        """The gap and the speed stay the same for a whole pipe, so their part is only worked out once."""
         if self.ready is None: self.prepare()
+        c, e = top / HEIGHT, speed / 10
+        self.aimed = [(bias + c * wc + e * we, wa / HEIGHT, wb / HEIGHT, wd / WIDTH, out) for bias, wa, wb, wc, wd, we, out in self.ready]
+
+    def decide(self, y, velocity, distance):
         total = self.bias
-        for bias, wa, wb, wc, wd, we, out in self.ready:
-            h = bias + a * wa + b * wb + c * wc + d * wd + e * we
+        for bias, wa, wb, wd, out in self.aimed:
+            h = bias + y * wa + velocity * wb + distance * wd
             if h > 0: total += h * out
         return total >= 0
 
@@ -99,11 +95,14 @@ class Bird:
         self.y, self.velocity = HEIGHT / 2, 0.0
         self.flown, self.points, self.alive = 0, 0, True
         self.jumped = False                                       # since the last picture
+        self.jumps, self.high = 0, False                          # how often it jumped, and whether it hit the top pipe
         self.ahead = None                                         # the pipe it's flying at
+        self.speed, self.brain_pipe = 0, None                     # what its brain has aimed for
 
-    def move(self, pipe, speed):
-        if self.brain.decide(self.y / HEIGHT, self.velocity / HEIGHT, pipe.top / HEIGHT, (pipe.x - self.x) / WIDTH, speed / 10):
+    def move(self, pipe):
+        if self.brain.decide(self.y, self.velocity, pipe.x - self.x):
             self.velocity -= 10
+            self.jumps += 1
             self.jumped = True
         self.velocity += .5                                       # gravity
         self.y += self.velocity
@@ -125,36 +124,45 @@ class Pipe:
         return b.y - reach < self.top or b.y + reach > self.top + self.GAP
 
 
+COUNTS = ('wins', 'best', 'firsts', 'pipes', 'zeros', 'jumps', 'highs', 'streak', 'streaks', 'taught')
+
+
 class Game:
     def __init__(self, saved=None, seed=None):
         self.rnd = random.Random(seed)
         saved = saved or {}
-        brains = saved.get('brains') or [None] * RAIDERS
         self.generation = saved.get('generation', 1)
-        self.wins = saved.get('wins') or [0] * RAIDERS
-        self.best = saved.get('best') or [0] * RAIDERS            # each raider's most pipes in one generation
-        self.overall = saved.get('overall') or {'wins': [0] * RAIDERS, 'best': [0] * RAIDERS}      # the same two, all season
-        self.night, self.season, self.week = saved.get('night'), saved.get('season'), saved.get('week')
+        # one number per raider: generations died last in (wins), the most pipes in one, generations died first in, all pipes passed,
+        # generations without a single pipe, jumps, crashes into the top pipe, wins in a row now and at most, copies others got of its brain
+        self.stats = saved.get('stats') or {name: [0] * RAIDERS for name in COUNTS}
+        self.lessons = saved.get('lessons') or [[0] * RAIDERS for _ in range(RAIDERS)]     # how often each raider got a copy of each other one's brain
+        self.teacher = saved.get('teacher') or [None] * RAIDERS   # the one each raider got most copies from
         self.last = saved.get('last')                             # who won the last generation
         self.pipes = [Pipe(self.rnd, WIDTH)]
         self.leader = []
-        self.start([Brain(self.rnd, b) for b in brains])
+        self.start([Brain(self.rnd, b) for b in saved.get('brains') or [None] * RAIDERS])
 
     def saved(self):
         """Everything a restart needs. The brains are the ones this generation started with."""
-        return {'night': self.night, 'season': self.season, 'week': self.week, 'generation': self.generation, 'wins': self.wins, 'best': self.best, 'last': self.last,
-                'overall': self.overall, 'brains': [b.brain.weights for b in self.birds]}
+        return {'generation': self.generation, 'stats': self.stats, 'lessons': self.lessons, 'teacher': self.teacher, 'last': self.last,
+                'brains': [b.brain.weights for b in self.birds]}
+
+    def table(self):
+        """What the page's table needs, but the bests: those go up during a generation."""
+        return {'generations': self.generation - 1, 'teacher': self.teacher,
+                **{name: self.stats[name] for name in COUNTS if name not in ('best', 'streak')}}
 
     def start(self, brains):
         places = list(range(RAIDERS))
         self.rnd.shuffle(places)                                  # a new place in the flock every generation
         self.birds = [Bird(b, p) for b, p in zip(brains, places)]
         self.living = list(self.birds)
+        self.first = None                                         # the first one to die
         self.score, self.speed, self.scrolled = 0, SPEED, 0.0
         self.changed = True
 
     def next(self):
-        """One 60th of a second. True when a new generation starts."""
+        """One step. True when a new generation starts."""
         speed = self.speed
         self.scrolled += speed
         for p in self.pipes: p.x -= speed
@@ -170,11 +178,18 @@ class Game:
                 if b.points > self.score:
                     self.score, self.changed = b.points, True
                     self.speed = SPEED + FASTER * self.score
-            b.move(p, speed)
+            if b.speed != speed or b.brain_pipe is not p:
+                b.brain.aim(p.top, speed)
+                b.speed, b.brain_pipe = speed, p
+            b.move(p)
             if p.hits(b):
                 b.alive, died = False, True
                 b.flown = self.scrolled + b.x                     # so a place further back is no help
-        if died: self.living = [b for b in self.living if b.alive]
+                b.high = b.y < p.top + p.GAP / 2
+        if died:
+            if self.first is None:                                # a few in the same moment: whoever got least far
+                self.first = min((b for b in self.living if not b.alive), key=lambda b: b.flown)
+            self.living = [b for b in self.living if b.alive]
         if self.living: self.leader = self.living
         else:
             self.end()
@@ -184,22 +199,39 @@ class Game:
         """One more pipe. The bests go up right away, not when the generation ends."""
         b.points += 1
         raider = self.birds.index(b)
-        for best in (self.best, self.overall['best']):
-            if b.points > best[raider]: best[raider], self.changed = b.points, True
+        best = self.stats['best']
+        if b.points > best[raider]: best[raider], self.changed = b.points, True
 
     def end(self):
         # the last one flying; if the last few died in the same moment, whoever got furthest
         winner = max(self.leader, key=lambda b: b.flown)
         raider = self.birds.index(winner)
-        if self.score:                                            # nobody wins when everyone crashed into the first pipe
-            self.wins[raider] += 1
-            self.overall['wins'][raider] += 1
+        s = self.stats
+        for i, b in enumerate(self.birds):
+            s['pipes'][i] += b.points
+            s['zeros'][i] += not b.points
+            s['jumps'][i] += b.jumps
+            s['highs'][i] += b.high
+            won = b is winner and self.score > 0                  # nobody wins when everyone crashed into the first pipe
+            s['wins'][i] += won
+            s['streak'][i] = s['streak'][i] + 1 if won else 0
+            s['streaks'][i] = max(s['streaks'][i], s['streak'][i])
+        s['firsts'][self.birds.index(self.first)] += 1
         self.last = [raider, self.score] if self.score else None
         top = sorted(self.birds, key=lambda b: -b.flown)[:PARENTS]
-        brains = [b.brain if b is top[0] else self.rnd.choice(top).brain.child(self.rnd) for b in self.birds]
+        parents, brains = [], []
+        for b in self.birds:
+            parents.append(b if b is top[0] else self.rnd.choice(top))
+            brains.append(b.brain if b is top[0] else parents[-1].brain.child(self.rnd))
         if self.score < 3:                                        # nobody's any good yet: some try something completely new
             others = [i for i, b in enumerate(self.birds) if b is not top[0]]
-            for i in self.rnd.sample(others, FRESH): brains[i] = Brain(self.rnd)
+            for i in self.rnd.sample(others, FRESH): brains[i], parents[i] = Brain(self.rnd), None
+        for i, parent in enumerate(parents):
+            if parent in (None, self.birds[i]): continue
+            j = self.birds.index(parent)
+            s['taught'][j] += 1
+            self.lessons[i][j] += 1
+            if self.teacher[i] is None or self.lessons[i][j] > self.lessons[i][self.teacher[i]]: self.teacher[i] = j
         self.generation += 1
         self.pipes = self.pipes[-1:]
         self.start(brains)
@@ -209,51 +241,44 @@ class Broadcast:
     """The last seconds of the race, ready to send."""
     def __init__(self):
         self.lock = threading.Lock()
-        self.frames = deque(maxlen=KEEP)                          # (step, state number, text)
-        self.states = {}
-        self.resting = None                                       # between races: when the next one starts, and the tables
+        self.frames = deque(maxlen=KEEP)                          # (step, state number, generation, text)
+        self.states, self.tables = {}, {}                         # by number, and by generation
         self.version = int(time.time()) * 1000                    # higher than before a restart, so open pages carry on
 
-    def rest(self, game, starts):
-        text = json.dumps({'next': starts, 'tables': {'generation': game.generation, 'wins': game.wins, 'best': game.best,
-                                                      'overall': game.overall}}, separators=(',', ':'))[1:]
-        with self.lock:
-            if self.resting is None:
-                self.frames.clear()
-                self.states.clear()
-                game.changed = True                               # the first picture of the next race needs its state
-            self.resting = text
-
-    def add(self, game, step, tables):
-        """One picture. The wins and bests are always the real ones, also under a simulation."""
-        state = None
+    def add(self, game, step):
+        """One picture."""
+        state = table = None
         if game.changed:
             game.changed = False
-            state = json.dumps({'generation': game.generation, 'score': game.score, 'wins': tables.wins, 'best': tables.best,
-                                'overall': tables.overall, 'simulation': game is not tables, 'record': max(game.best), 'last': game.last, 'x': [b.x for b in game.birds]}, separators=(',', ':'))
+            state = json.dumps({'generation': game.generation, 'score': game.score, 'best': game.stats['best'], 'last': game.last,
+                                'x': [b.x for b in game.birds]}, separators=(',', ':'))
+            if game.generation not in self.tables: table = json.dumps(game.table(), separators=(',', ':'))
         pipes = ','.join(f'{p.x:.1f},{p.top:.0f}' for p in game.pipes)
         birds = ','.join(f'{i},{b.y:.0f}' for i, b in enumerate(game.birds) if b.alive)
         jumps = ','.join(str(i) for i, b in enumerate(game.birds) if b.jumped)
         for b in game.birds: b.jumped = False
         with self.lock:
-            self.resting = None
             if state:
                 self.version += 1
                 self.states[self.version] = state
-            self.frames.append((step, self.version, f'[{step},{self.version},{game.speed:.2f},[{pipes}],[{birds}],[{jumps}]]'))
-            first = self.frames[0][1]
-            for v in [v for v in self.states if v < first]: del self.states[v]
+            if table: self.tables[game.generation] = table
+            self.frames.append((step, self.version, game.generation, f'[{step},{self.version},{game.speed * PACE:.2f},[{pipes}],[{birds}],[{jumps}]]'))
+            if state:
+                _, number, generation, _ = self.frames[0]
+                for v in [v for v in self.states if v < number]: del self.states[v]
+                for g in [g for g in self.tables if g < generation]: del self.tables[g]
 
-    def since(self, after):
+    def since(self, after, have):
         with self.lock:
-            if self.resting: return ('{"step":%d,"states":{},"frames":[],%s' % (clock() * RATE, self.resting)).encode()
             if not self.frames: return None
             newest = self.frames[-1][0]
             if not self.frames[0][0] <= after <= newest: after = newest - 3 * RATE
             frames = [f for f in self.frames if f[0] > after]
-            states = {f[1] for f in frames}
-            return ('{"step":%d,"states":{%s},"frames":[%s]}' % (newest, ','.join(f'"{v}":{self.states[v]}' for v in sorted(states)),
-                                                                  ','.join(f[2] for f in frames))).encode()
+            states = sorted({f[1] for f in frames})
+            tables = sorted({f[2] for f in frames} - {have})
+            return ('{"step":%d,"states":{%s},"tables":{%s},"frames":[%s]}' % (
+                newest, ','.join(f'"{v}":{self.states[v]}' for v in states), ','.join(f'"{g}":{self.tables[g]}' for g in tables),
+                ','.join(f[3] for f in frames))).encode()
 
 
 BROADCAST = Broadcast()
@@ -263,12 +288,17 @@ def load(path):
     """The saved game, or None for a new one. A file that can't be used is kept for a look, never written over."""
     try:
         with open(path) as f: saved = json.load(f)
+        if 'night' in saved or 'wins' in saved:                   # from when there were raid nights: everything starts at 0
+            os.replace(path, path + '.before-infinite')
+            return None
         size = (INPUTS + 1) * HIDDEN + (HIDDEN + 1) * 2
-        overall = saved.get('overall') or {'wins': saved['wins'], 'best': saved['best']}      # games saved before there was one
-        good = (len(saved['brains']) == len(saved['wins']) == len(saved['best']) == len(overall['wins']) == len(overall['best']) == RAIDERS
+        counts = [saved['stats'][name] for name in COUNTS] + saved['lessons']
+        good = (len(saved['brains']) == len(saved['lessons']) == len(saved['teacher']) == RAIDERS
                 and all(len(b) == size and all(isinstance(w, (int, float)) for w in b) for b in saved['brains'])
-                and all(isinstance(n, int) for n in [*saved['wins'], *saved['best'], *overall['wins'], *overall['best'], saved['generation']])
-                and (saved['last'] is None or len(saved['last']) == 2 and 0 <= saved['last'][0] < RAIDERS))
+                and all(len(c) == RAIDERS and all(isinstance(n, int) for n in c) for c in counts)
+                and all(t is None or t in range(RAIDERS) for t in saved['teacher'])
+                and isinstance(saved['generation'], int)
+                and (saved['last'] is None or len(saved['last']) == 2 and saved['last'][0] in range(RAIDERS)))
         if not good: raise ValueError('not a saved game')
         return saved
     except FileNotFoundError: return None
@@ -278,82 +308,43 @@ def load(path):
         except OSError: pass
 
 
-def save(path, saved):
-    try:
-        with open(path + '.new', 'w') as f: json.dump(saved, f)
-        os.replace(path + '.new', path)
-    except OSError as e: print('game not saved:', e, file=sys.stderr, flush=True)
+class Saver:
+    """The game as it was when the generation started, written once a minute and when the service stops."""
+    def __init__(self):
+        self.lock, self.text, self.written = threading.Lock(), None, 0
+
+    def keep(self, game):
+        text = json.dumps(game.saved(), separators=(',', ':'))
+        with self.lock: self.text = text
+        if time.monotonic() - self.written >= SAVE_EVERY: self.write()
+
+    def write(self):
+        with self.lock:
+            if not STATE_FILE or self.text is None: return
+            try:
+                with open(STATE_FILE + '.new', 'w') as f: f.write(self.text)
+                os.replace(STATE_FILE + '.new', STATE_FILE)
+            except OSError as e: print('game not saved:', e, file=sys.stderr, flush=True)
+            self.text, self.written = None, time.monotonic()
 
 
-def night(date):
-    """When this date's race starts and ends, or None when there isn't one."""
-    if date.weekday() not in RAID_DAYS or date.isoformat() in NO_RAID: return None
-    return tuple(datetime.datetime.combine(date, t, EASTERN).timestamp() for t in (STARTS, ENDS))
-
-
-def schedule(now):
-    """Today's date (Eastern), whether a race is on, and when the next one starts."""
-    today = datetime.datetime.fromtimestamp(now, EASTERN).date()
-    times = night(today)
-    on = bool(times and times[0] <= now < times[1])
-    for ahead in range(60):
-        times = night(today + datetime.timedelta(days=ahead))
-        if times and times[0] > now: return today, on, times[0]
-    return today, on, None
-
-
-SIMULATE = threading.Event()               # the admin wants a simulation between races
-
-
-def waiting(now, starts):
-    """The last half hour before a race belongs to the countdown."""
-    return starts is not None and starts - now <= COUNTDOWN
+SAVER = Saver()
 
 
 def run():
-    saved = load(STATE_FILE) if STATE_FILE else None
-    if saved and 'night' not in saved:                            # from before there were raid nights: everything starts at 0
-        save(STATE_FILE + '.before-raid-nights', saved)
-        saved = None
-    step, game, playing = None, None, None
+    game = Game(load(STATE_FILE) if STATE_FILE else None)
+    SAVER.keep(game)
+    step = int(clock() * RATE)
     while True:
-        now = clock()
-        today, on, starts = schedule(now)
-        week = (today - datetime.timedelta(days=(today.weekday() - NEW_WEEK) % 7)).isoformat()
-        date, season = today.isoformat(), sum(d <= today.isoformat() for d in NEW_SEASONS)
-        if saved is None or saved['season'] != season or saved['night'] != date:
-            if game: saved = game.saved()
-            fresh = {'night': date, 'season': season, 'week': week}
-            if saved and saved['season'] == season: fresh['overall'] = saved['overall']
-            if saved and saved.get('week') == week: fresh.update(brains=saved['brains'], generation=saved['generation'])
-            game = Game(fresh)                                    # tonight's wins and bests start at 0
-            saved = game.saved()
-            if STATE_FILE: save(STATE_FILE, saved)
-            if playing: playing.changed = True                    # the tables under a simulation just started over
-        elif game is None: game = Game(saved)                     # the service started again
-        if on or waiting(now, starts): SIMULATE.clear()           # a simulation makes way for the countdown
-
-        before = playing
-        if on: playing = game
-        elif not SIMULATE.is_set(): playing = None
-        elif playing is None or playing is before is game: playing = Game()        # the admin's: its own birds, nothing saved
-        if playing is not before:
-            step = None
-            if before and before.night and STATE_FILE: save(STATE_FILE, game.saved())      # the race just ended
-        if not playing:
-            BROADCAST.rest(game, starts)
-            time.sleep(.2)
-            continue
-        if step is None: step = int(now * RATE)
-        behind = int(now * RATE) - step
+        behind = int(clock() * RATE) - step
         if not -RATE < behind < 2 * RATE: step, behind = step + behind, 0      # a hiccup, or the clock jumped: go on from now
         if behind < FRAME:
             time.sleep((FRAME - behind) / RATE)
             continue
-        for _ in range(FRAME):
-            if playing.next() and playing is game and STATE_FILE: save(STATE_FILE, game.saved())
+        for _ in range(FRAME * PACE):
+            if game.next(): SAVER.keep(game)
         step += FRAME
-        BROADCAST.add(playing, step, game)
+        BROADCAST.add(game, step)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -363,31 +354,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path != '/api/flappy': return self.reply(404, b'{"error":"not found"}')
-        try: after = int(parse_qs(url.query).get('after', ['0'])[0][:20])
-        except ValueError: after = 0
-        body = BROADCAST.since(after)
+        query = parse_qs(url.query)
+        try: after, have = (int(query.get(name, ['0'])[0][:20]) for name in ('after', 'have'))
+        except ValueError: after = have = 0
+        body = BROADCAST.since(after, have)
         self.reply(200 if body else 503, body or b'{"error":"starting"}')
-
-    def do_PUT(self):
-        """The admin starts or stops a simulation between races: {"on": true or false}."""
-        self.close_connection = True
-        if urlsplit(self.path).path != '/api/flappy': return self.reply(404, b'{"error":"not found"}')
-        try:
-            with open(EDITOR_FILE, encoding='utf-8') as f: key = f.read().strip()
-        except OSError: key = ''
-        if not key: return self.reply(503, b'{"error":"no editor key on the server"}')
-        if not hmac.compare_digest(self.headers.get('Authorization', '').encode(), f'Bearer {key}'.encode()):
-            return self.reply(401, b'{"error":"bad editor key"}')
-        try:
-            on = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', '0')), 1000)))['on']
-            if not isinstance(on, bool): raise ValueError
-        except (ValueError, KeyError, TypeError): return self.reply(400, b'{"error":"on must be true or false"}')
-        now = clock()
-        _, racing, starts = schedule(now)
-        if on and (racing or waiting(now, starts)): return self.reply(409, b'{"error":"not during a race or the half hour before one"}')
-        if on: SIMULATE.set()
-        else: SIMULATE.clear()
-        self.reply(200, b'{"ok":true}')
 
     def reply(self, code, body):
         self.send_response(code)
@@ -411,5 +382,9 @@ def play():
 
 
 if __name__ == '__main__':
+    def stop(*_):
+        SAVER.write()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, stop)
     threading.Thread(target=play, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()

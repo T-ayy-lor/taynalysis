@@ -17,7 +17,6 @@ const RINFO = Object.fromEntries(ROSTER.map(r => [r[0], r])), T = ROSTER.length;
 const PDAYS = ['tue', 'fri', 'sat', 'sun', 'mon'], DAYNAME = {tue: 'Tuesday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday', mon: 'Monday'};
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
 // the standard raid time, 8:30 PM - 11:30 PM Eastern (EST all season), shown in the viewer's own time zone like poll.js
 const REF = new Date('2027-01-15T17:00:00Z'), DELTA = -REF.getTimezoneOffset() + 300;
 const TZ = (() => { try { return new Intl.DateTimeFormat('en-US', {timeZoneName: 'short'}).formatToParts(REF).find(x => x.type === 'timeZoneName').value; } catch (e) { return 'local time'; } })();
@@ -44,8 +43,8 @@ const isoOf = d => d.toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
 const dow = iso => D(iso).getUTCDay();
 const cancelled = iso => ['2026-12-23', '2026-12-24', '2026-12-31'].includes(iso);
-const today = () => DEMO ? DEMO.today : new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());   // Eastern, YYYY-MM-DD
-function remaining(){ let n = 0; for (let iso = today(); iso <= LAST; iso = addDays(iso, 1)) if ([3, 4].includes(dow(iso)) && !cancelled(iso)) n++; return n; }
+const today = (ahead = 0) => DEMO ? DEMO.today : new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(Date.now() + ahead);   // Eastern, YYYY-MM-DD
+function remaining(){ let n = 0; for (let iso = today(18e5); /* half an hour ahead: a raid night is over at 11:30 PM */ iso <= LAST; iso = addDays(iso, 1)) if ([3, 4].includes(dow(iso)) && !cancelled(iso)) n++; return n; }
 const ALLWEEKS = []; for (let iso = FIRST; iso <= LAST; iso = addDays(iso, 7)) ALLWEEKS.push(iso);
 const weeks = () => { const t = today(), L = ALLWEEKS.filter(w => addDays(w, 6) >= t); return L.length ? L : ALLWEEKS.slice(-1); };   // a week that's over goes away
 const dateOf = (w, k) => addDays(w, OFFSET[k]);
@@ -94,12 +93,13 @@ async function send(){
   if (pending) send();
 }
 // the server's answers, keeping the ones not sent yet
+let left = remaining();    // an open page counts down on its own when a raid night ends
 function merge(server){
   const mine = unsent && votes[unsent], before = JSON.stringify(votes);
   votes = Object.fromEntries(Object.entries(server || {}).filter(([n, v]) => RINFO[n] && v && v.d).map(([n, v]) => [n, {d: v.d}]));
   Object.keys(votes).forEach(n => { if (!voted(n)) delete votes[n]; });
   if (unsent){ if (mine) votes[unsent] = mine; else delete votes[unsent]; }
-  if (JSON.stringify(votes) !== before) render();
+  if (JSON.stringify(votes) !== before || remaining() !== left){ left = remaining(); render(); }
 }
 async function refresh(){
   if (saving || pending || unsent) return;
@@ -122,6 +122,7 @@ function setDay(iso, a){
 function fillWeeks(){
   const d = votes[me].d;
   weeks().forEach(w => PDAYS.forEach(k => { const iso = dateOf(w, k), a = d[dateOf(wk, k)]; if (!past(iso) && d[iso] == null && a != null) d[iso] = a; }));
+  wk = weeks().find(w => weekLeft(me, w)) || wk;                         // a day that's over here (a locked Tuesday) leaves the later ones blank: show the first week still to answer
   commit();
 }
 
@@ -161,50 +162,29 @@ function surveyHTML(){
 // every week on one card: how many can make each day, and the day the most can
 function weeksHTML(){
   const W = weeks();
-  let h = `<h3>third night · week by week</h3><div class="wg"><div class="wr hr"><span>Week of</span>${PDAYS.map(k => `<span>${DAYNAME[k].slice(0, 3)}</span>`).join('')}<span class="r">Most free</span></div>`;
+  let h = `<h3>week view</h3><div class="wg"><div class="wr hr"><span>Week</span>${PDAYS.map(k => `<span>${DAYNAME[k].slice(0, 3)}</span>`).join('')}<span class="r">Most free</span></div>`;
   W.forEach(w => {
     const S = standings(w), any = S.top > 0;
     const tie = S.best.length > 1, best = !any ? '<em>–</em>' : tie ? S.best.map(k => DAYNAME[k].slice(0, 3)).join(' / ') : DAYNAME[S.best[0]];
-    h += `<button type="button" class="wr${w === wk ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wk}"><span class="wd">${long(w)}</span>${PDAYS.map(k => { const c = S.can[k], iso = dateOf(w, k);
-      return `<span title="${DAYNAME[k]} ${long(iso)}: ${c} of ${T} can make it, ${who(iso, 0).length} can't"><b class="${S.best.includes(k) ? 'top' : ''}${c >= 20 ? ' hi' : ''}${past(iso) ? ' gone' : ''}">${c}</b></span>`; }).join('')}<span class="r bd">${best}${any && (tie || S.open) ? `<small>${tie ? 'tie' : ''}${tie && S.open ? ', ' : ''}${S.open ? 'leading' : ''}</small>` : ''}</span></button>`;
+    h += `<button type="button" class="wr${w === wk ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wk}"><span class="wd"><span>${long(w)} –</span> <span>${long(addDays(w, 6))}</span></span>${PDAYS.map(k => { const c = S.can[k], iso = dateOf(w, k);
+      return `<span title="${DAYNAME[k]} ${long(iso)}: ${c} of ${T} can make it, ${who(iso, 0).length} can't"><b class="${c >= 20 ? ' hi' : ''}${past(iso) ? ' gone' : ''}">${c}</b></span>`; }).join('')}<span class="r bd">${best}${any && (tie || S.open) ? `<small>${tie ? 'tie' : ''}${tie && S.open ? ', ' : ''}${S.open ? 'leading' : ''}</small>` : ''}</span></button>`;
   });
-  return h + `</div><div class="rkey"><span class="o"><span class="sh"></span>20+ can make it</span><span class="o"><span class="sw" style="background:var(--accent)"></span>Most that week</span></div>`;
-}
-function resultHTML(){
-  const S = standings(wk);
-  let h = `<h3>week of ${long(wk)}</h3>`;
-  h += !S.top ? `<div class="win"><span>No answers yet</span></div>`
-    : S.best.length > 1 ? `<div class="win"><b>Tie</b><span>${S.best.map(k => DAYNAME[k]).join(', ').replace(/, ([^,]*)$/, ' and $1')}: ${S.top} of ${T} can make each${S.open ? ' so far' : ''}</span></div>`
-    : `<div class="win"><b>${DAYNAME[S.best[0]]}</b><span>${S.open ? `is leading, ${S.top} of ${T} can make it so far` : `${S.top} of ${T} can make it`}</span></div>`;
-  h += `<div class="dt"><div class="dr hr"><div class="h a-day">Day</div><div class="h a-can">Can make it</div><div class="h a-who">Can't make it</div><div class="h r a-res">Result</div></div>`;
-  let place = 0, prev = -1;
-  S.order.forEach((k, i) => {
-    const iso = dateOf(wk, k), cm = S.can[k], no = who(iso, 0), un = who(iso, null), hi = cm >= 20;
-    if (cm !== prev){ place = i + 1; prev = cm; }
-    const res = !cm ? `<span class="res2">${un.length ? '–' : 'Nobody can'}</span>` : S.best.includes(k) ? `<span class="res2 w">${S.best.length > 1 ? 'Tied 1st' : S.open ? 'Leading' : 'Most free'}</span>` : `<span class="res2">${ORD[place]}</span>`;
-    const names = (no.length ? `<span class="lb">${no.length} ✕</span>${no.map(nameSpan).join('')}` : un.length === T ? '' : `<span class="none">Everyone who answered can</span>`)
-      + (un.length ? `<span class="na" title="${un.map(r => esc(r[0])).join(', ')}">${un.length} not answered</span>` : '');
-    h += `<div class="dr"><div class="c dn2 a-day">${DAYNAME[k]}<small>${long(iso)}</small></div>
-      <div class="c a-can"><div class="cm" title="${cm} of ${T} raiders can make ${DAYNAME[k]}, ${no.length} can't"><div class="tr${hi ? ' hi' : ''}"><i class="y" style="width:${cm / T * 100}%"></i><i class="n" style="width:${no.length / T * 100}%"></i></div><b class="${hi ? 'hi' : ''}">${cm}</b></div></div>
-      <div class="c a-who"><div class="nos">${names}</div></div>
-      <div class="c r a-res">${res}</div></div>`;
-  });
-  return h + `</div><div class="rkey"><span class="o"><span class="sh"></span>20+ can make it</span><span class="o"><span class="sw" style="background:#2f9e58"></span>Can</span><span class="o"><span class="sw" style="background:var(--crit)"></span>Can't</span><span class="o"><span class="sw" style="background:#232125"></span>Not answered</span></div>`;
+  return h + `</div><div class="rkey"><span class="o"><span class="sh"></span>20+ can make it</span></div>`;
 }
 // every raider on every day of the weeks left: green can, red can't, dark not answered (Taylor 2026-12-28, last card on the right)
 function everyDayHTML(){
   const W = weeks(), S = W.map(standings), gap = '<span></span>', sel = w => w === wk ? ' sel' : '';
   // each week = a small gap, then its five days
   const row = (f, c = '') => W.map((w, j) => `<span class="${c}"></span>` + PDAYS.map(k => f(w, k, dateOf(w, k), S[j])).join('')).join('');
-  let h = `<h3>everyone · all ${W.length * 5} days</h3><div class="g35" style="--n:${W.length}">${gap}`
+  let h = `<h3>season view</h3><div class="g35" style="--n:${W.length}">${gap}`
     + W.map(w => `${gap}<button type="button" class="g-wk${sel(w)}" data-w="${w}" aria-pressed="${w === wk}" title="Show the week of ${long(w)}">${short(w)}</button>`).join('')
     + '<span class="g-day"></span>' + row((w, k, iso) => `<span class="g-day${sel(w)}${past(iso) ? ' old' : ''}" title="${DAYNAME[k]} ${long(iso)}">${DAYNAME[k][0]}<b>${+iso.slice(8)}</b></span>`, 'g-day');
   ROSTER.forEach(([n, cls, role]) => {
     h += `<span class="g-nm${n === me ? ' me' : ''}${voted(n) ? '' : ' nv'}" style="color:${COL[cls]}">${roleIcon(role)}${esc(n)}</span>`
       + row((w, k, iso) => { const x = ans(n, iso); return `<span class="g-c${sel(w)}${x == null ? '' : x ? ' can' : ' cant'}${past(iso) ? ' old' : ''}" title="${esc(n)} · ${DAYNAME[k]} ${long(iso)}: ${x == null ? 'not answered' : x ? 'can make it' : "can't make it"}"><i></i></span>`; });
   });
-  h += `<span class="g-lb">Can make it</span>` + row((w, k, iso, s) => `<span class="g-n${sel(w)}${past(iso) ? ' old' : ''}" title="${DAYNAME[k]} ${long(iso)}: ${s.can[k]} of ${T} can make it"><b class="${s.best.includes(k) ? 'top' : ''}${s.can[k] >= 20 ? ' hi' : ''}">${s.can[k]}</b></span>`, 'g-n');
-  return h + `</div><div class="rkey"><span class="o"><span class="sw" style="background:#2f9e58"></span>Can</span><span class="o"><span class="sw g-red"></span>Can't</span><span class="o"><span class="sw" style="background:#232125"></span>Not answered</span><span class="o wide"><span class="sw" style="background:var(--accent)"></span>Most that week</span><span class="o wide"><span class="sh"></span>20+ can make it</span></div>`;
+  h += `<span class="g-lb">Can make it</span>` + row((w, k, iso, s) => `<span class="g-n${sel(w)}${past(iso) ? ' old' : ''}" title="${DAYNAME[k]} ${long(iso)}: ${s.can[k]} of ${T} can make it"><b class="${s.can[k] >= 20 ? ' hi' : ''}">${s.can[k]}</b></span>`, 'g-n');
+  return h + `</div><div class="rkey"><span class="o"><span class="sw" style="background:#2f9e58"></span>Can</span><span class="o"><span class="sw g-red"></span>Can't</span><span class="o"><span class="sw" style="background:#232125"></span>Not answered</span><span class="o wide"><span class="sh"></span>20+ can make it</span></div>`;
 }
 function render(){
   const listOpen = $('list') && $('list').classList.contains('open');
@@ -212,7 +192,6 @@ function render(){
   $('survey').innerHTML = surveyHTML();
   if (listOpen) openList();
   $('weeks').innerHTML = weeksHTML();
-  $('result').innerHTML = resultHTML();
   $('everyday').innerHTML = everyDayHTML();
 }
 function openList(){ $('list').classList.add('open'); $('pick').setAttribute('aria-expanded', 'true'); $('list').innerHTML = ROSTER.map(badge).join(''); }

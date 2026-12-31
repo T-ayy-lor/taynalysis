@@ -126,7 +126,7 @@ function buildPage(){
     <select id="night" aria-label="Raid night" hidden></select>
     <span class="sub" id="sub">Loading…</span>
     <div class="seg" id="wlSeg" role="group" aria-label="Warlock mode" hidden><button type="button" id="wlBtn" aria-pressed="false">Warlock mode</button></div>
-    <p class="needs">Needs testing</p>
+    ${BOSSES.some(b => b.page === CFG.slug && b.test) ? '<p class="needs">Needs testing</p>' : ''}
   </header>
   <div class="diffbar">
     <span class="lbl">Difficulty</span>
@@ -596,11 +596,10 @@ function placeModules(){
     if (beside) grid.appendChild(el); else mods.appendChild(el); });
 }
 
-// ---- timeline: the chosen night's row (every night's with All nights), drawn by drawTimeline in shared.js ----
+// ---- timeline: every night goes in; drawTimeline (shared.js) shows one and folds the rest away ----
 function renderTimeline(ns){
-  const shown = SITE.view === 'all' ? ns : ns.filter(n => n.key === SITE.view);
   const sel = (viewPulls(ns).find(p => SCOPES.every(k => st.scope[k] === p.key)) || {}).key;
-  drawTimeline(shown.map(n => ({key: n.key, date: n.date, cur: SITE.view === n.key, logs: n.entries.map(e => e.log),
+  drawTimeline(ns.map(n => ({key: n.key, date: n.date, cur: SITE.view === n.key, logs: n.entries.map(e => e.log),
     pulls: n.pulls.map(p => ({key: p.key, date: p.date, clock: p.clock, tz: p.tz, dur: p.dur, kill: p.kill, diff: p.diff,
       title: `Pull ${p.seq} · ${mss(p.dur)} · ${p.live ? 'in progress' : p.kill ? 'kill' : 'wipe'}`}))})), {enc: CFG.enc, name: CFG.name, diff: st.diff, sel});
   $('tl').querySelectorAll('.tlrow[data-n]').forEach(r => r.onclick = e => {

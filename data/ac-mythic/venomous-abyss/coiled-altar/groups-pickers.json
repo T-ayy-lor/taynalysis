@@ -142,6 +142,27 @@
     "Spellrift": "purple",
     "Zynzii": "green"
    }
+  },
+  {
+   "at": 1798680778,
+   "diffs": [
+    16
+   ],
+   "groups": {
+    "Aktapewpew": "purple",
+    "Bowbot": "green",
+    "Calexanich": "green",
+    "Daragnos": "green",
+    "Kiirelan": "green",
+    "Monostereo": "green",
+    "Neineimuu": "purple",
+    "Phurry": "purple",
+    "Progenesis": "purple",
+    "Roychi": "both",
+    "Skwup": "both",
+    "Snakespeare": "green",
+    "Zynzii": "green"
+   }
   }
  ]
 }

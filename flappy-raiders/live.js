@@ -1,15 +1,14 @@
 // the race runs on the server (server/flappy_server.py); this page only shows it. it asks once a second for the latest pictures,
-// 20 for every second of the race, and shows them a moment later so there's always a next one to move toward
+// 30 for every second of the race, and shows them a moment later so there's always a next one to move toward
 const STEPS_PER_SECOND = 60;
 const DELAY = 1.7 * STEPS_PER_SECOND;
 
 const live = {
   frames: [],        // [step, state number, pipe speed, [pipe x, top, ...], [bird, y, ...], [birds that jumped]]
-  states: {},        // generation, score, wins... by number
+  states: {},        // generation, score, bests... by number
+  tables: {},        // everything else in the table, by generation
   ahead: null,       // the server's step minus this browser's clock
   heard: -Infinity,  // when the last answer came
-  eager: false,      // the admin's page asks every second between races too, so the button answers right away
-  rest: null,        // between races: { next: when the next one starts, tables }
 
   clock() {
     return performance.now() * STEPS_PER_SECOND / 1000;
@@ -20,7 +19,8 @@ const live = {
     let timer = setTimeout(() => stop.abort(), 5000);
     try {
       let newest = this.frames.length ? this.frames[this.frames.length - 1][0] : 0;
-      let answer = await fetch('/api/flappy?after=' + newest, { cache: 'no-store', signal: stop.signal });
+      let have = Math.max(0, ...Object.keys(this.tables));
+      let answer = await fetch(`/api/flappy?after=${newest}&have=${have}`, { cache: 'no-store', signal: stop.signal });
       if (answer.ok) {
         this.take(await answer.json());
       }
@@ -28,20 +28,18 @@ const live = {
       // the next try is a second away
     }
     clearTimeout(timer);
-    // between races there's nothing to miss, except the start
-    let wait = this.rest && this.left() > 15 && !this.eager ? 5000 : 1000;
-    setTimeout(() => this.listen(), wait);
+    setTimeout(() => this.listen(), 1000);
   },
 
   take(news) {
     this.heard = performance.now();
-    this.rest = 'next' in news ? { next: news.next, tables: news.tables } : null;
     // the quickest answer so far tells the time best. a big jump means the computer slept or the server restarted
     let ahead = news.step - this.clock();
     if (this.ahead === null || ahead > this.ahead || ahead < this.ahead - 5 * STEPS_PER_SECOND) {
       this.ahead = ahead;
     }
     Object.assign(this.states, news.states);
+    Object.assign(this.tables, news.tables);
     this.frames.push(...news.frames);
     let old = this.now() - 2 * STEPS_PER_SECOND;
     this.frames = this.frames.filter(frame => frame[0] > old);
@@ -50,16 +48,13 @@ const live = {
         delete this.states[number];
       }
     }
-  },
-
-  // seconds until the next race, by the server's clock
-  left() {
-    return this.rest.next - (this.clock() + this.ahead) / STEPS_PER_SECOND;
-  },
-
-  // the race is over, and its last pictures have been shown
-  resting() {
-    return this.rest && (!this.frames.length || this.now() > this.frames[this.frames.length - 1][0]);
+    // the ones before the generation on screen, and any left from before the race started over
+    let used = Object.values(this.states).map(state => state.generation);
+    for (let generation of Object.keys(this.tables)) {
+      if (used.length && (generation < Math.min(...used) || generation > Math.max(...used))) {
+        delete this.tables[generation];
+      }
+    }
   },
 
   // the step on screen

@@ -510,6 +510,25 @@
    },
    "updated": "2026-12-18T04:33:51+00:00",
    "phase": 3
+  },
+  {
+   "file": "data/ac-mythic/venomous-abyss/coiled-altar/WoWCombatLog-123026_201905.json",
+   "log": "WoWCombatLog-123026_201905.txt",
+   "date": "12/30/2026",
+   "diff": 16,
+   "pulls": 15,
+   "kill": false,
+   "best": 0.077,
+   "phase": 3,
+   "byDiff": {
+    "16": {
+     "pulls": 15,
+     "kills": 0,
+     "best": 0.077,
+     "phase": 3
+    }
+   },
+   "updated": "2026-12-31T02:58:15+00:00"
   }
  ]
 }

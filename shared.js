@@ -22,7 +22,7 @@ const BOSSES = [   // test: page not checked against a raid night yet (shows "ne
   {id: 'lost-explorers',     name: 'The Lost Explorers',    page: 'lost-explorers',     test: true},
   {id: 'sszorak',            name: 'Sszorak',               page: 'sszorak'},
   {id: 'twin-fangs',         name: 'Twin Fangs',            page: 'fangs'},
-  {id: 'coiled-altar',       name: 'The Coiled Altar',      page: 'coiled-altar',       test: true},
+  {id: 'coiled-altar',       name: 'The Coiled Altar',      page: 'coiled-altar'},
   {id: 'ulatek',             name: "Ula'tek",               page: 'ulatek',             test: true},
   {id: 'kithix',             name: "Kith'ix",               page: 'kithix',             test: true},   // its own one-boss raid (The Unbinding of Kith'ix), kept with this season's bosses
 ];
@@ -117,13 +117,13 @@ let DEATH_CUT = 0;   // off by default (Taylor 2026-10-31)
 // filter, overlay sets, sorting...), saved for this tab (sessionStorage) when the page goes away, read back by keptView() on load.
 // Follow the raid clears it (it's meant to land on Latest on the newest night). Picks older than 12 hours are dropped. ----
 const VIEW_KEY = 'tay-view:' + location.pathname + '|' + (new URLSearchParams(location.search).get('team') || '');
-let VIEW_SKIP = false;
+let VIEW_SKIP = false, TL_OPEN = false;   // TL_OPEN: the raid-night timeline shows every night
 function keptView(){
-  try { const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); if (v && Date.now() - v.at < 12 * 3600e3) return v.s; } catch (e) {}
+  try { const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); if (v && Date.now() - v.at < 12 * 3600e3){ TL_OPEN = !!v.tl; return v.s; } } catch (e) {}
   return null;
 }
 function keepView(get){
-  addEventListener('pagehide', () => { if (VIEW_SKIP) return; try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({at: Date.now(), s: get()})); } catch (e) {} });
+  addEventListener('pagehide', () => { if (VIEW_SKIP) return; try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({at: Date.now(), tl: TL_OPEN, s: get()})); } catch (e) {} });
 }
 function forgetViews(){
   VIEW_SKIP = true;
@@ -275,7 +275,8 @@ function syncDiff(all, cur){
 const SEASON = {week1: '2026-08-18', last: '2027-02-15', off: ['2026-12-23', '2026-12-24', '2026-12-31']};
 const easternDate = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(now));   // YYYY-MM-DD
 const seasonWeek = iso => Math.floor((Date.parse(iso) - Date.parse(SEASON.week1)) / (7 * 864e5)) + 1;
-function raidNightsLeft(votes, today = easternDate()){
+// a raid night is over at 11:30 PM Eastern: half an hour ahead of the clock, that's the next day
+function raidNightsLeft(votes, today = easternDate(Date.now() + 18e5)){
   const no30 = Object.values(votes || {}).filter(v => v.d30 === 'no').length; let n = 0;
   for (let t = Date.parse(today); t <= Date.parse(SEASON.last); t += 864e5){ const d = new Date(t), iso = d.toISOString().slice(0, 10);
     if ([3, 4].includes(d.getUTCDay()) && !SEASON.off.includes(iso) && !(iso === '2026-12-30' && no30 >= 4)) n++; }
@@ -360,11 +361,28 @@ async function checkActivity(){   // true when something new arrived
 // Draws #tl (one row per night), #scale and #tlHours (if the page has it). nights: [{key, date, cur, logs: [log names],
 // pulls: [{key, date, clock, tz, dur, kill, diff, title}]}] oldest first; o: {enc: this boss's encounter ids, name, diff, sel: selected pull key}.
 // Each night spans the team's raid hours; trash and other bosses come from ACT.
+// Only one night shows (Taylor 2026-12-30): the one picked, else the newest ("tonight"). A click on it (not on a pull) or on the
+// button under it opens every night; the button closes them again.
+(() => { const s = document.createElement('style'); s.textContent = `
+.tl:not(.open) .tlrow.old{display:none}
+.tlkey .tlmore{margin-left:auto;padding:0;border:0;background:none;color:var(--ink);font:600 .82rem var(--f-body);cursor:pointer}
+.tlkey .tlmore:hover{color:var(--accent)}`; document.head.appendChild(s); })();
+function openTimeline(open){
+  TL_OPEN = open; const tl = document.getElementById('tl'), b = document.querySelector('#tlKey .tlmore');
+  tl.classList.toggle('open', open);
+  if (b){ b.textContent = open ? 'Show one night ▴' : `Show all ${b.dataset.c} nights ▾`; b.setAttribute('aria-expanded', open); }
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#tlKey .tlmore')) return openTimeline(!TL_OPEN);
+  if (TL_OPEN || !e.target.closest('#tl .tlrow') || e.target.closest('.blk:not(.ob)') || !document.querySelector('#tl .tlrow.old')) return;
+  e.stopPropagation(); openTimeline(true);   // closed: the row opens the list instead of picking its night
+}, true);
 function drawTimeline(nights, o){
-  // All nights: only the nights this boss was pulled on the chosen difficulty (Taylor 2026-11-02); one night always shows
-  if (nights.length > 1) nights = nights.filter(n => n.pulls.some(p => p.diff === o.diff));
+  // only the nights this boss was pulled on the chosen difficulty (Taylor 2026-11-02); the night picked always shows
+  if (nights.length > 1) nights = nights.filter(n => n.cur || n.pulls.some(p => p.diff === o.diff));
+  const main = nights.find(n => n.cur) || nights[nights.length - 1];
   const H = raidHours(), span = H.span * 1000, today = new Date();
-  const ref = nights.length ? H.startOf(nights[nights.length - 1].date) : H.startOf(`${today.getMonth() + 1}/${today.getDate()}/${today.getFullYear()}`);
+  const ref = main ? H.startOf(main.date) : H.startOf(`${today.getMonth() + 1}/${today.getDate()}/${today.getFullYear()}`);
   const n30 = Math.round(H.span / 1800), ticks = Array.from({length: n30 - 1}, (_, i) => `<i style="left:${(i + 1) / n30 * 100}%"></i>`).join('');
   const box = (w0, a, d) => { const l = Math.max(0, Math.min(1, (a - w0) / span)), w = Math.max(0, Math.min(1 - l, d / span)); return `left:${l * 100}%;width:${w * 100}%`; };
   document.getElementById('tl').innerHTML = nights.length ? nights.slice().reverse().map(n => {
@@ -378,16 +396,21 @@ function drawTimeline(nights, o){
       return p.diff !== o.diff ? `<span class="blk ob" style="${box(w0, a, p.dur * 1000)}" title="${tlEsc(o.name)} · ${tip}"></span>`
         : `<span class="blk${p.kill ? ' kill' : ''}${p.key === o.sel ? ' sel' : ''}" data-k="${tlEsc(p.key)}" data-d="${p.diff}" style="${box(w0, a, p.dur * 1000)}" title="${tip}"></span>`; }).join('');
     const d = new Date(Date.UTC(...(([m, dd, y]) => [y, m - 1, dd])(n.date.split('/').map(Number)))).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC'});
-    return `<div class="tlrow${n.cur ? ' cur' : ''}" data-n="${n.key}"><span class="d">${tlEsc(d)}</span><div class="track">${ticks}${trash}${others}${blocks}</div>` +
+    return `<div class="tlrow${n.cur ? ' cur' : ''}${n === main ? '' : ' old'}" data-n="${n.key}"><span class="d">${tlEsc(d)}</span><div class="track">${ticks}${trash}${others}${blocks}</div>` +
       `<span class="s">${tlLength(on)} · ${Math.round(on / H.span * 100)}%<br>${mine.length} pull${mine.length === 1 ? '' : 's'}${kills ? ' · kill' : ''}</span></div>`; }).join('')
     : `<div class="tlrow"><span class="d" style="color:var(--muted)">—</span><div class="track">${ticks}</div><span class="s">0m · 0%<br>0 pulls</span></div>`;
-  // labels in the viewer's own time, from the newest night shown
+  // labels in the viewer's own time, from the night that always shows
   document.getElementById('scale').innerHTML = Array.from({length: n30 + 1}, (_, i) =>
     `<span style="left:${i / n30 * 100}%${i === 0 ? ';transform:none' : i === n30 ? ';transform:translateX(-100%)' : ''}">${tlClock(ref + i * 1800000)}</span>`).join('');
   const p0 = tlParts(ref), p1 = tlParts(ref + span), ap0 = p0.dayPeriod || '', ap1 = p1.dayPeriod || '';
   const zone = (new Intl.DateTimeFormat([], {timeZoneName: 'short'}).formatToParts(new Date(ref)).find(x => x.type === 'timeZoneName') || {}).value || '';
   const key = document.getElementById('tlKey');
-  if (key) key.innerHTML = '<span><i></i>This boss</span><span><i class="k"></i>Kill</span><span><i class="ob"></i>Other bosses</span><span><i class="tr"></i>Trash</span>';
+  if (key && key.dataset.c !== String(nights.length)){   // redrawn only when the count changes, so the button keeps its focus
+    key.dataset.c = nights.length;
+    key.innerHTML = '<span><i></i>This boss</span><span><i class="k"></i>Kill</span><span><i class="ob"></i>Other bosses</span><span><i class="tr"></i>Trash</span>' +
+      (nights.length > 1 ? `<button type="button" class="tlmore" data-c="${nights.length}" aria-controls="tl"></button>` : '');
+  }
+  openTimeline(TL_OPEN);
   const hours = document.getElementById('tlHours');   // pages dropped the hours line (2026-10-31); kept for any page that has it
   if (hours) hours.textContent = `${tlClock(ref)}${ap0 !== ap1 ? ' ' + ap0 : ''}–${tlClock(ref + span)}${ap1 ? ' ' + ap1 : ''} your time${zone ? ` (${zone})` : ''}`;
 }
@@ -608,8 +631,11 @@ function flagIcons(slug, selects, resolve, rerender){
 // ---- follow the raid (Taylor 2026-11-02): during the team's raid hours, when the uploader says a boss is being pulled
 // (data/<team>/<tier>/live.json, sent the moment the pull starts), a page nobody is using goes to that boss's page on that
 // difficulty, opening on Latest, so the pull shows up the moment it ends. "Nobody is using it" = no scroll, click, key or
-// mouse movement for 30 s, or the tab is in the background; never while an Edit groups box or a dropdown is open. ----
+// mouse movement for 30 s, or the tab is in the background; never while an Edit groups box or a dropdown is open.
+// OFF since 2026-12-30 (Taylor): people may want to stay on something else, like flappy raiders. true = on again. ----
+const FOLLOW_RAID = false;
 (() => {
+  if (!FOLLOW_RAID) return;
   const IDLE = 30000;   // 30 s untouched (Taylor 2026-11-02)
   let active = Date.now(), done = null;   // done: the pull (note) this page already followed
   ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'].forEach(e => addEventListener(e, () => { active = Date.now(); }, {passive: true, capture: true}));

@@ -15,7 +15,6 @@
 .intro{width:638px;margin:44px auto 0;text-align:center;color:var(--muted)}
 .intro p{margin:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s}
 .intro.open p{opacity:1;visibility:visible}
-.intro b{font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .intro button{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:inherit;font:inherit;padding:0 6px;cursor:pointer}
 .intro button:hover,.intro.open button{color:var(--ink)}
 .intro svg{width:16px;height:16px}
@@ -35,9 +34,10 @@ a.btn:hover{border-color:var(--accent);color:var(--accent)}
   .trees .txt p{line-height:23.4px}
   .trees .btns{position:absolute;right:0;top:24px}
 }
-.about a{color:#7AA9F0;text-decoration:underline;text-underline-offset:2px;border-radius:2px;white-space:nowrap}
-.about a:visited{color:#B394EE}
-.about a:hover{color:var(--ink)}
+.about a,.intro a{color:#7AA9F0;text-decoration:underline;text-underline-offset:2px;border-radius:2px}
+.about a{white-space:nowrap}
+.about a:visited,.intro a:visited{color:#B394EE}
+.about a:hover,.intro a:hover{color:var(--ink)}
 .btn.off{opacity:.7;border-color:var(--line);box-shadow:none;color:var(--dim);cursor:not-allowed}
 .btn.off:not(.alien) img{opacity:.55}
 .ic{display:flex;justify-content:center;width:41px;margin-right:10px;flex:none}
@@ -81,7 +81,7 @@ a.btn:hover{border-color:var(--accent);color:var(--accent)}
 <div class="wrap">
   <h1><a href="./"><span class="acc">T</span>a<span class="acc">y</span>nalysis</a></h1>
   <div class="intro" id="intro">
-    <p id="about">i'm Taylor O'Neal. i develop tools and games and tools for games, sometimes with generative ai <b>coding tools</b>. i write the requirements, design the UIs, test every feature, and manually program whatever i need to myself. i put care into what i produce.</p>
+    <p id="about">i'm Taylor O'Neal. i develop tools and games and tools for games, sometimes with <a href="https://github.com/resources/articles/what-is-ai-code-generation" target="_blank" rel="noopener">generative ai coding tools</a>. i write the requirements, design the UIs, test every feature, and manually program whatever i need to myself. i put care into what i produce.</p>
     <button type="button" id="slop" aria-expanded="false" aria-controls="about">it ain't slop <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M8 7v4.4M8 4.3v1.2"/></svg></button>
   </div>
   <hr>
